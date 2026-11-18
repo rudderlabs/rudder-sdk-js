@@ -375,6 +375,21 @@ describe('PluginsManager', () => {
       );
     });
 
+    it('should add the AgentEvidence plugin only when the agentEvidence load option is enabled', () => {
+      state.plugins.pluginsToLoadFromConfig.value = [
+        ...defaultOptionalPluginsList,
+        'AgentEvidence',
+      ];
+      expect(pluginsManager.getPluginsToLoadBasedOnConfig()).not.toContain('AgentEvidence');
+
+      state.plugins.pluginsToLoadFromConfig.value = defaultOptionalPluginsList;
+      state.loadOptions.value = { ...state.loadOptions.value, agentEvidence: { enabled: true } };
+      expect(pluginsManager.getPluginsToLoadBasedOnConfig()).toContain('AgentEvidence');
+      expect(defaultLogger.warn).toHaveBeenCalledWith(
+        "PluginsManager:: Agent evidence collection is enabled, but 'AgentEvidence' plugin was not configured to load. So, the plugin will be loaded automatically.",
+      );
+    });
+
     it('should not filter the data plane queue plugin if it is automatically configured', () => {
       state.dataPlaneEvents.eventsQueuePluginName.value = 'XhrQueue';
 

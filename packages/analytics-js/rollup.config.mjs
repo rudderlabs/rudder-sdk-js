@@ -173,6 +173,10 @@ const getExternalsConfig = () => {
       externalGlobalsConfig['@rudderstack/analytics-js-plugins/beaconQueue'] = '{}';
     }
 
+    if (!bundledPluginsList.includes('AgentEvidence')) {
+      externalGlobalsConfig['@rudderstack/analytics-js-plugins/agentEvidence'] = '{}';
+    }
+
     if (!bundledPluginsList.includes('CustomConsentManager')) {
       externalGlobalsConfig['@rudderstack/analytics-js-plugins/customConsentManager'] = '{}';
     }

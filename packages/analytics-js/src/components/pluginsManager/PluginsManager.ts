@@ -148,6 +148,12 @@ class PluginsManager implements IPluginsManager {
         supportedPlugins: Object.values(StorageEncryptionVersionsToPluginNameMap),
       },
       {
+        configurationStatus: () => state.loadOptions.value.agentEvidence?.enabled === true,
+        configurationStatusStr: 'Agent evidence collection is enabled',
+        supportedPlugins: ['AgentEvidence'] as PluginName[],
+        shouldAddMissingPlugins: true,
+      },
+      {
         configurationStatus: () => state.storage.migrate.value,
         configurationStatusStr: 'Storage migration is enabled',
         supportedPlugins: ['StorageMigrator'],
