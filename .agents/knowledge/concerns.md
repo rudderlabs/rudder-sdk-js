@@ -55,3 +55,7 @@
 ## INT-7311 — Sentry Browser Compatibility Split
 
 - Sentry v8 and later CDN bundles exceed the legacy browser targets. The Sentry destination pins 7.120.4 ES5 artifacts in both build variants to preserve the legacy path. Verify delivery in real IE11 before merge.
+
+## SDK-7262 — Rollback of Older Release Tags
+
+- Old `v*` tags carry the rollback workflow as it existed at tagging time, so dispatching an old tag can run token-dependent steps after token revocation; simply reverting newer workflow changes will not fix that historical tag. Restoring dist-tags for an old safe tag requires each of the four published packages' versions from that tag and a verified maintainer login, or an independently tested OIDC retag path. An npm owner must verify that manual login works with each package's disallow-tokens setting before revoking the token.

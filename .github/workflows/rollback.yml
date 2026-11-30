@@ -2,14 +2,18 @@ name: Rollback Production Deployment
 
 on:
   workflow_dispatch:
+    inputs:
+      smoke_test:
+        description: 'Test npm dist-tag OIDC on all four packages without rolling back the CDN (dispatch from main)'
+        type: boolean
+        default: false
 
 concurrency:
-  # Shared with deploy-prod.yml -- see the note there. Cancelling mid-run
-  # would leave the production core paired with another run's artifacts,
-  # which no invalidation repairs.
-  group: production-cdn-write
+  # Real rollbacks share deploy-prod.yml's CDN lock; the npm-only smoke test
+  # cannot block production deploys. Never cancel a CDN write mid-run.
+  group: ${{ inputs.smoke_test && 'npm-oidc-smoke' || 'production-cdn-write' }}
   cancel-in-progress: false
-  queue: max # match deploy-prod.yml so neither workflow drops the other's pending run
+  queue: max # actual rollbacks match deploy-prod.yml's pending-run behavior
 
 permissions: {}
 
@@ -54,10 +58,17 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           SERVER_URL: ${{ github.server_url }}
           ACTOR: ${{ github.actor }}
-        run: echo "trigger_source=Triggered from <${REF}|${REF_NAME}> by <${SERVER_URL}/${ACTOR}|${ACTOR}>" >> $GITHUB_OUTPUT
+          SMOKE_TEST: ${{ inputs.smoke_test }}
+        run: |
+          if [ "$SMOKE_TEST" = 'true' ] && [ "$REF" != 'refs/heads/main' ]; then
+            echo '::error::Dispatch the npm OIDC smoke test from main only'
+            exit 1
+          fi
+          echo "trigger_source=Triggered from <${REF}|${REF_NAME}> by <${SERVER_URL}/${ACTOR}|${ACTOR}>" >> "$GITHUB_OUTPUT"
 
   rollback:
     needs: [validate-actor, get-rollback-inputs]
+    if: ${{ !inputs.smoke_test }}
     name: Rollback production deployment
     runs-on: arc-amd64
     permissions:
@@ -91,29 +102,11 @@ jobs:
           private_key: ${{ secrets.RELEASE_PRIVATE_KEY }}
           team_names: 'sdk_team,integrations'
 
-      - name: Get current sdk versions
-        id: get-current-version
-        run: |
-          current_sdk_version=$(jq -r .version packages/analytics-js/package.json)
-          echo "CURRENT_VERSION_VALUE=$current_sdk_version" >> $GITHUB_ENV
-          echo "current_sdk_version=$current_sdk_version" >> $GITHUB_OUTPUT
-          echo "SDK current version: $current_sdk_version"
-
-          legacy_sdk_current_version=$(jq -r .version packages/analytics-v1.1/package.json)
-          echo "LEGACY_SDK_CURRENT_VERSION_VALUE=$legacy_sdk_current_version" >> $GITHUB_ENV
-          echo "Legacy SDK current version: $legacy_sdk_current_version"
-
       - name: Checkout source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
 
       - name: Get rollback sdk versions
         id: get-rollback-version
@@ -130,8 +123,6 @@ jobs:
           loader_rollback_version=$(jq -r .version packages/loading-scripts/package.json)
           echo "LOADER_ROLLBACK_VERSION_VALUE=$loader_rollback_version" >> "$GITHUB_ENV"
           echo "Loader scripts rollback version: $loader_rollback_version"
-
-          echo "DATE=$(date)" >> $GITHUB_ENV
 
       - name: Copy the core SDK artifacts from the previous version to the latest version directory
         run: |
@@ -208,11 +199,6 @@ jobs:
 
           aws cloudfront wait invalidation-completed --distribution-id ${{ secrets.AWS_PROD_CF_DISTRIBUTION_ID }} --id "$invalidation_id"
 
-      - name: Get Job URL
-        id: get-job-url
-        continue-on-error: true
-        uses: ./.github/actions/get-job-url
-
       - name: Mark the rollback version as the latest GitHub release
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         continue-on-error: true
@@ -248,48 +234,133 @@ jobs:
 
             console.log(`Successfully marked ${releaseTag} as the latest release`);
 
-      - name: Deprecate the rolled back NPM version
-        continue-on-error: true
+  # npm dist-tag OIDC requires a GitHub-hosted runner and npm >= 11.21.0.
+  # The smoke test is authorized the same way as a rollback, but never touches CDN artifacts.
+  retag-npm:
+    needs: [validate-actor, get-rollback-inputs, rollback]
+    if: ${{ !cancelled() && needs.validate-actor.result == 'success' && (needs.rollback.result == 'success' || (inputs.smoke_test && github.ref == 'refs/heads/main' && needs.rollback.result == 'skipped')) }}
+    name: Restore npm latest or smoke-test OIDC
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # actions/checkout and re-run actor validation
+      id-token: write # npm trusted publishing for dist-tag operations
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+
+      - name: Checkout main branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+
+      - name: Validate re-run actor
+        uses: ./.github/actions/assert-rerun-actor
+        with:
+          app_id: ${{ vars.RELEASE_APP_ID }}
+          private_key: ${{ secrets.RELEASE_PRIVATE_KEY }}
+          team_names: 'sdk_team,integrations'
+
+      - name: Checkout rollback ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install verified npm with dist-tag OIDC support
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TARBALL_SHA512: '668bfc2a16a63677a22dd10bb63e5800bb4d9895b82f87c22d3ce37e9cd71b6c3a3121dc7f453181d94ae6e9680ae92c593fbb986514ef08bbf5c3ba46a8af3e'
         run: |
-          VERSION_TO_DEPRECATE="${{ env.CURRENT_VERSION_VALUE }}"
-          echo "Deprecating NPM version: $VERSION_TO_DEPRECATE"
+          curl --fail --location --silent --show-error \
+            https://registry.npmjs.org/npm/-/npm-11.21.0.tgz -o "$RUNNER_TEMP/npm-11.21.0.tgz"
+          echo "$NPM_TARBALL_SHA512  $RUNNER_TEMP/npm-11.21.0.tgz" | sha512sum -c -
+          mkdir -p "$RUNNER_TEMP/npm-cli"
+          tar -xzf "$RUNNER_TEMP/npm-11.21.0.tgz" -C "$RUNNER_TEMP/npm-cli"
+          test "$(node "$RUNNER_TEMP/npm-cli/package/bin/npm-cli.js" --version)" = '11.21.0'
 
-          # Deprecate the specified version with a message
-          npm set //registry.npmjs.org/:_authToken="$NODE_AUTH_TOKEN"
-          npm deprecate "@rudderstack/analytics-js@$VERSION_TO_DEPRECATE" "We've identified issues with this version of the package. Please switch to v${{ env.ROLLBACK_VERSION_VALUE }} or the latest version if available."
-
-          # Note: The legacy SDK is not deprecated as it is deprecated by default with every release.
-          # Refer to deploy-npm.yml for more details.
-
-      # Versions come from the rollback ref, so the bad release's packages go
-      # back to what was latest there; a package the bad release did not
-      # publish is re-tagged with the version it already has.
-      # No continue-on-error: a package left on the bad `latest` must fail the rollback
-      # and skip the success announcement. Every package is still attempted first.
+      # Versions come from the safe rollback ref; all four packages are attempted
+      # even if one retag fails. A failed retag fails this job and suppresses Slack.
       - name: Point the NPM latest dist-tag to the rollback versions
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        if: ${{ !inputs.smoke_test }}
         run: |
-          # dist-tag is not covered by trusted publishing (OIDC), so it needs the token
-          npm set //registry.npmjs.org/:_authToken="$NODE_AUTH_TOKEN"
-
           failed=0
           for pkg_dir in analytics-js analytics-js-service-worker analytics-js-cookies analytics-v1.1; do
             name=$(jq -r .name "packages/$pkg_dir/package.json")
             version=$(jq -r .version "packages/$pkg_dir/package.json")
             echo "Tagging $name@$version as latest"
-            if ! npm dist-tag add "$name@$version" latest; then
+            if ! node "$RUNNER_TEMP/npm-cli/package/bin/npm-cli.js" dist-tag add "$name@$version" latest; then
               msg="Failed to move the NPM latest dist-tag of $name to $version"
               echo "::warning::$msg"
               echo "- :warning: $msg" >> "$GITHUB_STEP_SUMMARY"
               failed=1
             fi
           done
-          exit $failed
+          exit "$failed"
+
+      - name: Smoke-test npm dist-tag OIDC and cleanup
+        if: ${{ inputs.smoke_test && github.ref == 'refs/heads/main' }}
+        env:
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          # Unique per run/attempt; never alter latest or another operator's tag.
+          tag="oidc-smoke-${RUN_ID}-${RUN_ATTEMPT}"
+          failed=0
+          for pkg_dir in analytics-js analytics-js-service-worker analytics-js-cookies analytics-v1.1; do
+            name=$(jq -r .name "packages/$pkg_dir/package.json")
+            # Smoke tests use the registry's published latest, not main's potentially unpublished manifest.
+            if ! version=$(node "$RUNNER_TEMP/npm-cli/package/bin/npm-cli.js" view "$name" dist-tags.latest --prefer-online) || [ -z "$version" ]; then
+              echo "::error::Could not resolve a published latest version of $name"
+              failed=1
+              continue
+            fi
+            echo "Testing $name@$version with $tag"
+            if ! node "$RUNNER_TEMP/npm-cli/package/bin/npm-cli.js" dist-tag add "$name@$version" "$tag"; then
+              echo "::error::Could not add $tag to $name"
+              failed=1
+              continue
+            fi
+            if [ "$(node "$RUNNER_TEMP/npm-cli/package/bin/npm-cli.js" view "$name" "dist-tags.$tag" --prefer-online)" != "$version" ]; then
+              echo "::error::$name did not expose $tag=$version in the registry"
+              failed=1
+            fi
+            if ! node "$RUNNER_TEMP/npm-cli/package/bin/npm-cli.js" dist-tag rm "$name" "$tag"; then
+              echo "::error::Could not remove $tag from $name; remove it manually"
+              failed=1
+              continue
+            fi
+            if ! tags=$(node "$RUNNER_TEMP/npm-cli/package/bin/npm-cli.js" dist-tag ls "$name"); then
+              echo "::error::Could not verify cleanup of $tag on $name"
+              failed=1
+            elif awk -F: -v tag="$tag" '$1 == tag { found = 1 } END { exit !found }' <<< "$tags"; then
+              echo "::error::$tag is still present on $name; remove it manually"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Get Job URL
+        id: get-job-url
+        if: ${{ !inputs.smoke_test }}
+        continue-on-error: true
+        uses: ./.github/actions/get-job-url
+
+      - name: Get rollback SDK version and notification date
+        if: ${{ !inputs.smoke_test }}
+        run: |
+          echo "ROLLBACK_VERSION_VALUE=$(jq -r .version packages/analytics-js/package.json)" >> "$GITHUB_ENV"
+          echo "DATE=$(date)" >> "$GITHUB_ENV"
 
       - name: Send message to Slack channel
+        if: ${{ !inputs.smoke_test }}
         id: slack
         continue-on-error: true
         uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d  # v4.0.0
@@ -355,6 +426,7 @@ jobs:
       id-token: write # deploy-sanity-suite.yml: AWS OIDC role
     name: Deploy sanity suite
     needs: [get-rollback-inputs]
+    if: ${{ !inputs.smoke_test && needs.get-rollback-inputs.result == 'success' }}
     uses: ./.github/workflows/deploy-sanity-suite.yml
     with:
       environment: 'production'
@@ -378,8 +450,8 @@ jobs:
     uses: ./.github/workflows/run-e2e-regression-test-suites.yml
     name: Run E2E Regression Test Suites
     needs: [get-rollback-inputs, rollback, deploy-sanity-suite]
-    # Still test the restored CDN when a later rollback step (e.g. the npm dist-tag) failed
-    if: ${{ !cancelled() && needs.deploy-sanity-suite.result == 'success' && contains(fromJSON('["success", "failure"]'), needs.rollback.result) }}
+    # Still test the restored CDN if npm dist-tag fails in the independent retag-npm job
+    if: ${{ !cancelled() && !inputs.smoke_test && needs.deploy-sanity-suite.result == 'success' && contains(fromJSON('["success", "failure"]'), needs.rollback.result) }}
     with:
       environment: production
       trigger_source: ${{ needs.get-rollback-inputs.outputs.trigger_source }}
