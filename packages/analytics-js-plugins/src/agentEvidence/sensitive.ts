@@ -4,10 +4,15 @@ import { EXCLUDE_ATTRIBUTE, EXCLUDE_VALUE } from './constants';
 const SENSITIVE_AUTOCOMPLETE = /(^|\s)(cc-|one-time-code|current-password|new-password)/i;
 
 type NodeLike = {
+  tagName?: unknown;
   type?: unknown;
+  isContentEditable?: unknown;
   getAttribute?: (name: string) => string | null;
   parentNode?: NodeLike | null;
 };
+
+const isTextControl = (node: NodeLike): boolean =>
+  node.tagName === 'INPUT' || node.tagName === 'TEXTAREA' || node.isContentEditable === true;
 
 const isSensitiveField = (node: NodeLike): boolean =>
   node.type === 'password' ||
@@ -27,19 +32,24 @@ const getAncestors = (target: EventTarget | null): NodeLike[] => {
 };
 
 /**
- * Key timing on these fields can leak content. Collectors drop their key events and only count them.
+ * Decides whether the collector must drop the timing of a key event and only count it.
+ *
+ * The check fails closed. It measures a key event only when the event starts on a text control that
+ * it can inspect (input, textarea or contenteditable element), and that control is not sensitive
+ * (password, card, one-time-code) or inside a customer-excluded element. A closed shadow root hides
+ * the real control behind its host, so such events, and events from any other origin, are dropped.
  *
  * Window-level listeners see events from an open shadow root retargeted to the shadow host, so the check
  * reads `composedPath()`. It does not use `Element.closest`, which IE11 does not support. When
  * `composedPath` is not available, it walks the `parentNode` ancestors instead.
  */
-const isSensitiveEvent = (event: Event): boolean => {
+const shouldDropKeyTiming = (event: Event): boolean => {
   // eslint-disable-next-line compat/compat -- The call runs only when composedPath exists
   const path = typeof event.composedPath === 'function' ? (event.composedPath() as NodeLike[]) : [];
   const nodes = path.length > 0 ? path : getAncestors(event.target);
   const origin = nodes[0];
-  if (origin && isSensitiveField(origin)) return true;
+  if (!origin || !isTextControl(origin) || isSensitiveField(origin)) return true;
   return nodes.some(isExcludedNode);
 };
 
-export { isSensitiveEvent };
+export { shouldDropKeyTiming };

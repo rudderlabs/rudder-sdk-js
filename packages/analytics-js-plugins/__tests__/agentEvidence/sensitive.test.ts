@@ -1,8 +1,8 @@
-import { isSensitiveEvent } from '../../src/agentEvidence/sensitive';
+import { shouldDropKeyTiming } from '../../src/agentEvidence/sensitive';
 
-describe('AgentEvidence - sensitive field check', () => {
+describe('AgentEvidence - key timing check', () => {
   let seen: boolean[];
-  const record = (event: Event) => seen.push(isSensitiveEvent(event));
+  const record = (event: Event) => seen.push(shouldDropKeyTiming(event));
 
   beforeEach(() => {
     seen = [];
@@ -16,6 +16,14 @@ describe('AgentEvidence - sensitive field check', () => {
 
   const press = (target: Element) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, composed: true }));
+
+  it('measures ordinary text controls', () => {
+    document.body.innerHTML = '<input id="name" /><textarea id="notes"></textarea>';
+    press(document.getElementById('name')!);
+    press(document.getElementById('notes')!);
+
+    expect(seen).toEqual([false, false]);
+  });
 
   it('matches sensitive autocomplete tokens anywhere in the attribute', () => {
     document.body.innerHTML = `
@@ -43,19 +51,38 @@ describe('AgentEvidence - sensitive field check', () => {
     expect(seen).toEqual([true, false, true]);
   });
 
+  it('fails closed for closed shadow roots and for origins that are not text controls', () => {
+    document.body.innerHTML = '<div id="closed-host"></div><button id="button">Buy</button>';
+    const closedRoot = document.getElementById('closed-host')!.attachShadow({ mode: 'closed' });
+    closedRoot.innerHTML = '<input id="secret" type="password" />';
+
+    press(closedRoot.getElementById('secret')!);
+    press(document.getElementById('button')!);
+    press(document.body);
+
+    expect(seen).toEqual([true, true, true]);
+  });
+
   it('walks parent nodes when composedPath and Element.closest are not available', () => {
     // Plain objects stand in for IE11 nodes: no composedPath on the event and no closest on the nodes.
     const excludedContainer = {
       getAttribute: (name: string) => (name === 'data-rudder-evidence' ? 'exclude' : null),
     };
-    const textInput = { type: 'text', getAttribute: () => null, parentNode: excludedContainer };
-    const passwordInput = { type: 'password', getAttribute: () => null, parentNode: null };
-    const otherInput = { type: 'text', getAttribute: () => null, parentNode: null };
+    const node = (props: Record<string, unknown>) => ({
+      tagName: 'INPUT',
+      type: 'text',
+      getAttribute: () => null,
+      parentNode: null,
+      ...props,
+    });
     const eventFor = (target: unknown) => ({ target }) as unknown as Event;
 
-    expect(isSensitiveEvent(eventFor(textInput))).toBe(true);
-    expect(isSensitiveEvent(eventFor(passwordInput))).toBe(true);
-    expect(isSensitiveEvent(eventFor(otherInput))).toBe(false);
-    expect(isSensitiveEvent(eventFor(null))).toBe(false);
+    expect(shouldDropKeyTiming(eventFor(node({ parentNode: excludedContainer })))).toBe(true);
+    expect(shouldDropKeyTiming(eventFor(node({ type: 'password' })))).toBe(true);
+    expect(shouldDropKeyTiming(eventFor(node({})))).toBe(false);
+    expect(shouldDropKeyTiming(eventFor(node({ tagName: 'DIV', isContentEditable: true })))).toBe(
+      false,
+    );
+    expect(shouldDropKeyTiming(eventFor(null))).toBe(true);
   });
 });
