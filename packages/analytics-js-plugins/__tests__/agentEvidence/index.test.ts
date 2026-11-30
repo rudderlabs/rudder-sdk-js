@@ -57,20 +57,28 @@ describe('Plugin - AgentEvidence', () => {
     expect(frameAtLoad).toMatchObject({ profile: 'summary', sequence: 0 });
   });
 
-  it('drops the evidence collected before consent when pre-consent events are discarded', () => {
+  // Analytics.consent() sets both signals in one batch. The tests set postConsent first to match that order.
+  const giveConsent = (discardPreConsentEvents: boolean) => {
+    state.consents.postConsent.value = { discardPreConsentEvents };
+    state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: false };
+  };
+
+  it('restarts at the consent change when pre-consent events are discarded', () => {
     state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: true };
     const plugin = AgentEvidence();
     plugin.initialize?.(state);
 
     window.dispatchEvent(new MouseEvent('mousemove'));
     const beforeConsent = enrichNext(plugin);
+    // Pre-consent interaction after the last pre-consent event: must be dropped.
     window.dispatchEvent(new MouseEvent('mousemove'));
-    state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: false };
-    state.consents.postConsent.value = { discardPreConsentEvents: true };
+    giveConsent(true);
+    // Post-consent interaction before the next event: must be kept.
+    window.dispatchEvent(new MouseEvent('mousemove'));
     const afterConsent = enrichNext(plugin);
 
     expect(beforeConsent.summary.mouseMoves).toBe(1);
-    expect(afterConsent.summary.mouseMoves).toBe(0);
+    expect(afterConsent.summary.mouseMoves).toBe(1);
     expect(afterConsent.sequence).toBe(0);
     expect(afterConsent.windowId).not.toBe(beforeConsent.windowId);
   });
@@ -82,11 +90,11 @@ describe('Plugin - AgentEvidence', () => {
 
     const beforeConsent = enrichNext(plugin);
     window.dispatchEvent(new MouseEvent('mousemove'));
-    state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: false };
-    state.consents.postConsent.value = { discardPreConsentEvents: false };
+    giveConsent(false);
+    window.dispatchEvent(new MouseEvent('mousemove'));
     const afterConsent = enrichNext(plugin);
 
-    expect(afterConsent.summary.mouseMoves).toBe(1);
+    expect(afterConsent.summary.mouseMoves).toBe(2);
     expect(afterConsent.sequence).toBe(1);
     expect(afterConsent.windowId).toBe(beforeConsent.windowId);
   });

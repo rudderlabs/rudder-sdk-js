@@ -39,14 +39,28 @@ const stopCollectors = (collectors: Collectors) => {
  */
 const AgentEvidence = (): ExtensionPlugin => {
   let collectors: Collectors | undefined;
-  let isAwaitingConsent = false;
+
+  // When the SDK discards the pre-consent events, drop the evidence collected before consent too.
+  // The restart happens at the consent change, so interactions after consent are kept.
+  const watchConsent = (state: ApplicationState) => {
+    let isAwaitingConsent = true;
+    // `subscribe` is a method of the state signal, so the plugin needs no own copy of the signals library.
+    state.consents.preConsent.subscribe(preConsent => {
+      if (!isAwaitingConsent || preConsent.enabled === true || !collectors) return;
+      isAwaitingConsent = false;
+      if (state.consents.postConsent.peek().discardPreConsentEvents === true) {
+        stopCollectors(collectors);
+        collectors = startCollectors();
+      }
+    });
+  };
 
   return {
     name: pluginName,
     initialize: (state: ApplicationState) => {
       if (canCollect()) {
         collectors = startCollectors();
-        isAwaitingConsent = state.consents.preConsent.value.enabled === true;
+        if (state.consents.preConsent.value.enabled === true) watchConsent(state);
       }
       // Report the plugin as loaded only after the collectors exist. Loading the last plugin can
       // release buffered events at once, and those events must get evidence frames too.
@@ -56,14 +70,6 @@ const AgentEvidence = (): ExtensionPlugin => {
       enrich(event: RudderEvent, state: ApplicationState, logger?: ILogger) {
         if (!collectors) return;
         try {
-          if (isAwaitingConsent && state.consents.preConsent.value.enabled !== true) {
-            isAwaitingConsent = false;
-            // The SDK discards the pre-consent events. Drop the evidence collected before consent too.
-            if (state.consents.postConsent.value.discardPreConsentEvents === true) {
-              stopCollectors(collectors);
-              collectors = startCollectors();
-            }
-          }
           const { summary, hostedEnv, writer } = collectors;
           const frame = writer.next(summary.take(), summary.elapsedMs(), hostedEnv.snapshot());
           event.context.agentEvidence = frame as unknown as RudderEvent['context'][string];
