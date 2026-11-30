@@ -37,7 +37,8 @@ const observeSummary = (env: typeof window = globalThis as typeof window) => {
   const totals = emptyCounters();
   let sent = emptyCounters();
   let clickHoldMsMin: number | null = null;
-  // Pending presses are keyed by mouse button or physical key. They stay in memory only.
+  // Pending presses are keyed by mouse button or by physical key (`event.code`). They stay in memory only
+  // until release. `event.key` is never read, because it can hold the typed character.
   const pendingClicks = new Map<number, { downAt: number; noMove: boolean }>();
   const pendingKeys = new Map<string, number>();
   const removers: (() => void)[] = [];
@@ -51,7 +52,8 @@ const observeSummary = (env: typeof window = globalThis as typeof window) => {
     env.addEventListener(type, handler, { passive: true, capture: true });
     removers.push(() => env.removeEventListener(type, handler, { capture: true }));
   };
-  const keyIdOf = (event: KeyboardEvent): string => event.code || event.key;
+  // Without `event.code` (IE11, some virtual keyboards), all presses share one anonymous pending slot.
+  const keyIdOf = (event: KeyboardEvent): string => event.code || '';
 
   listen('mousemove', () => {
     totals.mouseMoves += 1;

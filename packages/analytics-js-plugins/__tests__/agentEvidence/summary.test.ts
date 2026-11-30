@@ -95,6 +95,20 @@ describe('AgentEvidence - summary collector', () => {
     expect(collector.take()).toMatchObject({ keys: 2, keyGaps: 0, burstKeyGaps: 0 });
   });
 
+  it('pairs key presses by physical key only and never by the typed character', () => {
+    const press = (t: number, type: string, key: string) =>
+      at(
+        t,
+        document.getElementById('name')!,
+        new KeyboardEvent(type, { code: '', key, bubbles: true }),
+      );
+    // Without event.code, keydown 'a' and keyup 'A' still pair through the anonymous slot.
+    press(0, 'keydown', 'a');
+    press(80, 'keyup', 'A');
+
+    expect(collector.take()).toMatchObject({ keys: 1, keyHoldMsSum: 80 });
+  });
+
   it('drops key timing on password, card and customer-excluded fields and counts the presses', () => {
     key(0, 'pw', 'keydown');
     key(0.2, 'pw', 'keyup');
