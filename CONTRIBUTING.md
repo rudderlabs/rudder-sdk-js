@@ -36,10 +36,6 @@ One way you can contribute to this project is by adding integrations of your cho
 
 > We use **rollup** to build our SDKs. Each package directory contains the configuration for it in `rollup.config.mjs`.
 
-## npm release and rollback operations
-
-For release, rollback, and manual npm deprecation procedures, see the [JS SDK release runbook](https://github.com/rudderlabs/ai-code-skills/blob/main/skills/js-sdk-release/SKILL.md).
-
 ## Committing
 
 Please raise a pull request from your forked repository to the `develop` branch of the main repository.

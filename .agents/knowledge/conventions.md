@@ -39,4 +39,4 @@
 
 ## SDK-7262 — Manual Npm Package Deprecations
 
-- npm package deprecations are maintainer-operated with interactive npm login and 2FA, not CI-driven. The former `scripts/deprecate-beta-packages.sh` was removed because it wrote a token into npm configuration; `CONTRIBUTING.md` documents version-by-version manual deprecation instead.
+- npm package deprecations are maintainer-operated for exact package versions with interactive npm login and 2FA, not CI-driven. The former `scripts/deprecate-beta-packages.sh` was removed because it wrote a token into npm configuration.

@@ -23,4 +23,4 @@
 
 ## SDK-7262 — Keep Credential Removal Focused
 
-- Keep npm credential-removal PRs focused on release and rollback paths. Make Dependabot configuration and unrelated CI runner migrations separate changes; put detailed operator procedures in the shared JS SDK release runbook and leave only a short pointer in this repository.
+- Keep npm credential-removal PRs focused on release and rollback paths. Make Dependabot configuration and unrelated CI runner migrations separate changes. Put detailed operator procedures in the shared JS SDK release runbook; do not link to that internal runbook from this public repository's contributor documentation.

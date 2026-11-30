@@ -58,4 +58,4 @@
 
 ## SDK-7262 — Rollback of Older Release Tags
 
-- Old `v*` tags carry the rollback workflow as it existed at tagging time, so dispatching an old tag can run token-dependent steps after token revocation; simply reverting newer workflow changes will not fix that historical tag. `CONTRIBUTING.md` documents manual restoration of dist-tags for all four published packages using their versions at the safe tag rather than automatically dispatching the old workflow. An npm owner must verify that manual login works with each package's disallow-tokens setting before revoking the token; otherwise an independently tested OIDC retag path is needed.
+- Old `v*` tags carry the rollback workflow as it existed at tagging time, so dispatching an old tag can run token-dependent steps after token revocation; simply reverting newer workflow changes will not fix that historical tag. Restoring dist-tags for an old safe tag requires each of the four published packages' versions from that tag and a verified maintainer login, or an independently tested OIDC retag path. An npm owner must verify that manual login works with each package's disallow-tokens setting before revoking the token.
