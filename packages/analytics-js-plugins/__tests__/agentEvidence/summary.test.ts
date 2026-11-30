@@ -118,6 +118,20 @@ describe('AgentEvidence - summary collector', () => {
     expect(collector.take()).toMatchObject({ pastes: 1, touchEvents: 1 });
   });
 
+  it('drops key timing on a password field inside an open shadow root', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = '<input id="shadow-pw" type="password" />';
+    const input = root.getElementById('shadow-pw')!;
+    const press = (t: number, type: string) =>
+      at(t, input, new KeyboardEvent(type, { code: 'KeyA', bubbles: true, composed: true }));
+    press(0, 'keydown');
+    press(0.2, 'keyup');
+
+    expect(collector.take()).toMatchObject({ keys: 0, excludedKeys: 1 });
+  });
+
   it('returns only the change since the previous take', () => {
     mouse(1, 'mousemove');
     mouse(2, 'mousedown');

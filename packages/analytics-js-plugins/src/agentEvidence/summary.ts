@@ -6,7 +6,7 @@ import {
   SHORT_CLICK_MS,
   SHORT_KEY_MS,
 } from './constants';
-import { isSensitiveTarget } from './sensitive';
+import { isSensitiveEvent } from './sensitive';
 import type { SummaryCounters, SummaryDelta } from './types';
 
 const emptyCounters = (): SummaryCounters => ({
@@ -77,7 +77,7 @@ const observeSummary = (env: typeof window = globalThis as typeof window) => {
   });
   listen('keydown', (event: KeyboardEvent) => {
     if (event.repeat) return;
-    if (isSensitiveTarget(event.target)) {
+    if (isSensitiveEvent(event)) {
       totals.excludedKeys += 1;
       return;
     }
@@ -99,7 +99,7 @@ const observeSummary = (env: typeof window = globalThis as typeof window) => {
     const downAt = pendingKeys.get(keyId);
     if (downAt === undefined) return;
     pendingKeys.delete(keyId);
-    if (isSensitiveTarget(event.target)) return;
+    if (isSensitiveEvent(event)) return;
     const hold = now() - downAt;
     if (hold > MAX_HOLD_MS) return;
     totals.keys += 1;
