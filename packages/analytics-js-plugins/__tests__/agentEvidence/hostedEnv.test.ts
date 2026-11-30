@@ -14,6 +14,15 @@ describe('AgentEvidence - hosted environment block', () => {
     expect(classifyRenderer(null)).toEqual({ class: 'unavailable', vendorFamily: 'unknown' });
   });
 
+  it('matches short vendor tokens as whole words only', () => {
+    expect(
+      classifyRenderer('ANGLE (Imagination Technologies, PowerVR B-Series)').vendorFamily,
+    ).toBe('other');
+    expect(classifyRenderer('ATI Radeon HD 5700 Series').vendorFamily).toBe('amd');
+    expect(classifyRenderer('ANGLE (AMD, AMD Radeon Pro 5500M)').vendorFamily).toBe('amd');
+    expect(classifyRenderer('ANGLE (ARM, Mali-G78)').vendorFamily).toBe('arm');
+  });
+
   it('produces a small block with frame, focus, trusted input counts and webdriver', () => {
     const observer = observeHostedEnv(window);
     const block = observer.snapshot();

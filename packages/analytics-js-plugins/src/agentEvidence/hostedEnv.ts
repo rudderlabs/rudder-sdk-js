@@ -6,10 +6,11 @@ const SOFTWARE =
 const VENDORS: [string, RegExp][] = [
   ['apple', /Apple/i],
   ['nvidia', /NVIDIA|GeForce|Quadro/i],
-  ['amd', /AMD|Radeon|ATI/i],
+  // Short tokens need word boundaries: 'ATI' is part of 'Imagination' (PowerVR).
+  ['amd', /\bAMD\b|Radeon|\bATI\b/i],
   ['intel', /Intel/i],
   ['qualcomm', /Adreno|Qualcomm/i],
-  ['arm', /Mali|ARM/i],
+  ['arm', /Mali|\bARM\b/i],
   ['google', /Google|SwiftShader/i],
   ['mesa', /Mesa|llvmpipe/i],
 ];
