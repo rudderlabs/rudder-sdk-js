@@ -20,3 +20,7 @@
 ## INT-7311 — Sentry Uses One SDK Version
 
 - Use one Sentry version for all Rudder build targets. The current selection is 7.120.4 ES5 so the same vendor artifacts can run in the legacy build.
+
+## SDK-7262 — Keep Credential Removal Focused
+
+- Keep npm credential-removal PRs focused on release and rollback paths. Make Dependabot configuration and unrelated CI runner migrations separate changes; put detailed operator procedures in the shared JS SDK release runbook and leave only a short pointer in this repository.
