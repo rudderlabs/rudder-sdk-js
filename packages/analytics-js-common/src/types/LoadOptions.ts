@@ -163,7 +163,7 @@ export type SourceConfigurationOverride = {
 /**
  * Opt-in evidence for agent-traffic classification (AgentEvidence plugin, beta).
  * A content-free summary of click and key timing and a low-entropy environment block,
- * attached to data-plane events only.
+ * attached to data-plane events only. The lite builds do not include the plugin.
  */
 export type AgentEvidenceOptions = {
   enabled?: boolean; // defaults to false
