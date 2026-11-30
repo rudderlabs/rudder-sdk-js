@@ -18,7 +18,7 @@ env:
 jobs:
   get-affected-projects:
     name: Get affected projects
-    runs-on: arc-amd64
+    runs-on: ubuntu-latest
     outputs:
       affected_projects: ${{ steps.check_affected.outputs.affected_projects }}
     permissions:
@@ -57,7 +57,7 @@ jobs:
 
   bundle-size-checks:
     name: Bundle size checks
-    runs-on: arc-amd64
+    runs-on: ubuntu-latest
     needs: get-affected-projects
     permissions:
       contents: read
@@ -103,7 +103,7 @@ jobs:
 
   code-quality-checks:
     name: Code quality checks
-    runs-on: arc-amd64
+    runs-on: ubuntu-latest
     needs: get-affected-projects
     permissions:
       contents: read # actions/checkout
@@ -149,7 +149,7 @@ jobs:
 
   security-checks:
     name: Security checks
-    runs-on: arc-amd64
+    runs-on: ubuntu-latest
     permissions:
       contents: read # actions/checkout
     steps:

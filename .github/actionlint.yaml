@@ -1,0 +1,14 @@
+self-hosted-runner:
+  labels:
+    - arc-amd64
+    - arc-arm64
+config-variables:
+  - RELEASE_APP_ID
+  - LINEAR_MAINTENANCE_PROJECT_ID
+  - LINEAR_KTLO_LABEL_ID
+  - LINEAR_VERSION_UPGRADE_LABEL_ID
+paths:
+  .github/workflows/rollback.yml:
+    ignore:
+      # actionlint does not yet support concurrency.queue: https://github.com/rhysd/actionlint/issues/657
+      - 'unexpected key "queue" for "concurrency" section'
