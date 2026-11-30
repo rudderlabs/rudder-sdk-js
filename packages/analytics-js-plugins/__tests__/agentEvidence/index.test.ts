@@ -1,3 +1,4 @@
+import { effect } from '@preact/signals-core';
 import type { ExtensionPoint } from '@rudderstack/analytics-js-common/types/PluginEngine';
 import { AgentEvidence } from '../../src/agentEvidence';
 import { resetState, state } from '../../__mocks__/state';
@@ -40,6 +41,54 @@ describe('Plugin - AgentEvidence', () => {
     // No coordinates or raw interaction lists leave the browser.
     expect(JSON.stringify(first)).not.toMatch(/clientX|"events"/);
     expect(new TextEncoder().encode(JSON.stringify(first)).length).toBeLessThan(900);
+  });
+
+  it('reports itself as loaded only when it can already enrich events', () => {
+    const plugin = AgentEvidence();
+    let frameAtLoad: any;
+    const dispose = effect(() => {
+      if (state.plugins.loadedPlugins.value.includes('AgentEvidence')) {
+        frameAtLoad = enrichNext(plugin);
+      }
+    });
+    plugin.initialize?.(state);
+    dispose();
+
+    expect(frameAtLoad).toMatchObject({ profile: 'summary', sequence: 0 });
+  });
+
+  it('drops the evidence collected before consent when pre-consent events are discarded', () => {
+    state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: true };
+    const plugin = AgentEvidence();
+    plugin.initialize?.(state);
+
+    window.dispatchEvent(new MouseEvent('mousemove'));
+    const beforeConsent = enrichNext(plugin);
+    window.dispatchEvent(new MouseEvent('mousemove'));
+    state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: false };
+    state.consents.postConsent.value = { discardPreConsentEvents: true };
+    const afterConsent = enrichNext(plugin);
+
+    expect(beforeConsent.summary.mouseMoves).toBe(1);
+    expect(afterConsent.summary.mouseMoves).toBe(0);
+    expect(afterConsent.sequence).toBe(0);
+    expect(afterConsent.windowId).not.toBe(beforeConsent.windowId);
+  });
+
+  it('keeps the evidence collected before consent when pre-consent events are kept', () => {
+    state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: true };
+    const plugin = AgentEvidence();
+    plugin.initialize?.(state);
+
+    const beforeConsent = enrichNext(plugin);
+    window.dispatchEvent(new MouseEvent('mousemove'));
+    state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: false };
+    state.consents.postConsent.value = { discardPreConsentEvents: false };
+    const afterConsent = enrichNext(plugin);
+
+    expect(afterConsent.summary.mouseMoves).toBe(1);
+    expect(afterConsent.sequence).toBe(1);
+    expect(afterConsent.windowId).toBe(beforeConsent.windowId);
   });
 
   it('does nothing when it was not initialized', () => {

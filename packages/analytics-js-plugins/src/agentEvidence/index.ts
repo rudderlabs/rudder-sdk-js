@@ -12,6 +12,24 @@ import { createFrameWriter } from './writer';
 
 const pluginName: PluginName = 'AgentEvidence';
 
+type Collectors = {
+  summary: ReturnType<typeof observeSummary>;
+  hostedEnv: ReturnType<typeof observeHostedEnv>;
+  writer: ReturnType<typeof createFrameWriter>;
+};
+
+// Starts collection with fresh counters and a new window ID.
+const startCollectors = (): Collectors => ({
+  summary: observeSummary(),
+  hostedEnv: observeHostedEnv(),
+  writer: createFrameWriter(generateUUID()),
+});
+
+const stopCollectors = (collectors: Collectors) => {
+  collectors.summary.stop();
+  collectors.hostedEnv.stop();
+};
+
 /**
  * Opt-in evidence for agent-traffic classification (beta). Enabled with the load option
  * `agentEvidence: { enabled: true }`. Attaches a small `context.agentEvidence` summary of click and
@@ -19,24 +37,34 @@ const pluginName: PluginName = 'AgentEvidence';
  * destinations never receive it.
  */
 const AgentEvidence = (): ExtensionPlugin => {
-  let summary: ReturnType<typeof observeSummary> | undefined;
-  let hostedEnv: ReturnType<typeof observeHostedEnv> | undefined;
-  let writer: ReturnType<typeof createFrameWriter> | undefined;
+  let collectors: Collectors | undefined;
+  let isAwaitingConsent = false;
 
   return {
     name: pluginName,
     initialize: (state: ApplicationState) => {
+      if (typeof globalThis.addEventListener === 'function') {
+        collectors = startCollectors();
+        isAwaitingConsent = state.consents.preConsent.value.enabled === true;
+      }
+      // Report the plugin as loaded only after the collectors exist. Loading the last plugin can
+      // release buffered events at once, and those events must get evidence frames too.
       state.plugins.loadedPlugins.value = [...state.plugins.loadedPlugins.value, pluginName];
-      if (typeof globalThis.addEventListener !== 'function') return;
-      summary = observeSummary();
-      hostedEnv = observeHostedEnv();
-      writer = createFrameWriter(generateUUID());
     },
     dataplaneEvent: {
       enrich(event: RudderEvent, state: ApplicationState, logger?: ILogger) {
-        if (!summary || !writer) return;
+        if (!collectors) return;
         try {
-          const frame = writer.next(summary.take(), summary.elapsedMs(), hostedEnv?.snapshot());
+          if (isAwaitingConsent && state.consents.preConsent.value.enabled !== true) {
+            isAwaitingConsent = false;
+            // The SDK discards the pre-consent events. Drop the evidence collected before consent too.
+            if (state.consents.postConsent.value.discardPreConsentEvents === true) {
+              stopCollectors(collectors);
+              collectors = startCollectors();
+            }
+          }
+          const { summary, hostedEnv, writer } = collectors;
+          const frame = writer.next(summary.take(), summary.elapsedMs(), hostedEnv.snapshot());
           event.context.agentEvidence = frame as unknown as RudderEvent['context'][string];
         } catch (err) {
           logger?.error(`${AGENT_EVIDENCE_PLUGIN}:: Failed to attach agent evidence.`, err);
