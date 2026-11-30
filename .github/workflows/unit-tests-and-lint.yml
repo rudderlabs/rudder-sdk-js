@@ -20,8 +20,7 @@ env:
 jobs:
   test:
     name: Unit Tests and Lint
-    # PR code and dependency install scripts must not run on the release runner pool.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'arc-amd64' }}
+    runs-on: arc-amd64
 
     permissions:
       contents: read # actions/checkout; sonarqube-scan-action reads the repo with GITHUB_TOKEN

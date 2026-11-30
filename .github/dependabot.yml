@@ -5,22 +5,16 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "github-actions"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
-      exclude:
-        - "rudderlabs/*"
     groups:
-      actions-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
       github-actions-deps:
         applies-to: version-updates
         patterns:
@@ -35,32 +29,19 @@ updates:
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: "fix"
       prefix-development: "chore"
       include: "scope"
     groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep the Babel plugin family compatible within a single update PR.
-      babel-family:
-        applies-to: version-updates
-        patterns:
-          - "@babel/*"
-          - "@rollup/plugin-babel"
       npm-dev-deps:
         applies-to: version-updates
         patterns:
@@ -104,35 +85,22 @@ updates:
           - version-update:semver-major
 
   # Sample applications (excluding gatsby), one entry per framework so a failing app
-  # only blocks its own framework's PR. Weekly, with majors split out.
+  # only blocks its own framework's PR. Monthly, with majors split out.
   # Angular sample apps
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
     directories:
       - "/examples/angular/sample-app"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep SDK packages together when an example depends on several.
-      rudderstack-family:
-        applies-to: version-updates
-        patterns:
-          - "@rudderstack/*"
-          - "@rudderlabs/*"
       angular-sample-apps-npm-deps:
         applies-to: version-updates
         patterns:
@@ -157,33 +125,20 @@ updates:
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
     directories:
       - "/examples/nextjs/full-stack/sample-app"
       - "/examples/nextjs/hooks/sample-app"
       - "/examples/nextjs/page-router/sample-app"
       - "/examples/nextjs/ts/sample-app"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep SDK packages together when an example depends on several.
-      rudderstack-family:
-        applies-to: version-updates
-        patterns:
-          - "@rudderstack/*"
-          - "@rudderlabs/*"
       nextjs-sample-apps-npm-deps:
         applies-to: version-updates
         patterns:
@@ -208,30 +163,17 @@ updates:
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
     directories:
       - "/examples/reactjs/vite/sample-app"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep SDK packages together when an example depends on several.
-      rudderstack-family:
-        applies-to: version-updates
-        patterns:
-          - "@rudderstack/*"
-          - "@rudderlabs/*"
       react-sample-apps-npm-deps:
         applies-to: version-updates
         patterns:
@@ -256,32 +198,19 @@ updates:
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
     directories:
       - "/examples/reactjs/hooks/sample-app"
       - "/examples/reactjs/js/sample-app"
       - "/examples/reactjs/ts/sample-app"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep SDK packages together when an example depends on several.
-      rudderstack-family:
-        applies-to: version-updates
-        patterns:
-          - "@rudderstack/*"
-          - "@rudderlabs/*"
       react-cra-sample-apps-npm-deps:
         applies-to: version-updates
         patterns:
@@ -306,31 +235,18 @@ updates:
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
     directories:
       - "/examples/serverless/cloudflare-worker"
       - "/examples/serverless/vercel-edge"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep SDK packages together when an example depends on several.
-      rudderstack-family:
-        applies-to: version-updates
-        patterns:
-          - "@rudderstack/*"
-          - "@rudderlabs/*"
       serverless-sample-apps-npm-deps:
         applies-to: version-updates
         patterns:
@@ -355,30 +271,17 @@ updates:
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
     directories:
       - "/examples/symfony/sample"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep SDK packages together when an example depends on several.
-      rudderstack-family:
-        applies-to: version-updates
-        patterns:
-          - "@rudderstack/*"
-          - "@rudderlabs/*"
       symfony-sample-apps-npm-deps:
         applies-to: version-updates
         patterns:
@@ -403,49 +306,31 @@ updates:
   - package-ecosystem: "composer"
     directory: "/examples/symfony/sample"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
-    groups:
-      composer-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
 
   # Ninetailed sample apps
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
     directories:
       - "/examples/integrations/Ninetailed/sample-app"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep SDK packages together when an example depends on several.
-      rudderstack-family:
-        applies-to: version-updates
-        patterns:
-          - "@rudderstack/*"
-          - "@rudderlabs/*"
       ninetailed-sample-apps-npm-deps:
         applies-to: version-updates
         patterns:
@@ -470,31 +355,18 @@ updates:
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
     directories:
       - "/examples/gatsby/sample-gatsby-plugin-usage"
       - "/examples/gatsby/sample-gatsby-site"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep SDK packages together when an example depends on several.
-      rudderstack-family:
-        applies-to: version-updates
-        patterns:
-          - "@rudderstack/*"
-          - "@rudderlabs/*"
       gatsby-sample-apps-npm-deps:
         applies-to: version-updates
         patterns:
@@ -515,30 +387,12 @@ updates:
   - package-ecosystem: "npm"
     directory: "/examples/utils/mock-servers"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       time: "00:01"
       timezone: "UTC"
     labels:
       - "dependencies"
       - "sample-apps"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
-      exclude:
-        - "@rudderlabs/*"
-        - "@rudderstack/*"
-    groups:
-      npm-security:
-        applies-to: security-updates
-        patterns:
-          - "*"
-      # Keep SDK packages together when an example depends on several.
-      rudderstack-family:
-        applies-to: version-updates
-        patterns:
-          - "@rudderstack/*"
-          - "@rudderlabs/*"
-      mock-servers-npm-deps:
-        applies-to: version-updates
-        patterns:
-          - "*"

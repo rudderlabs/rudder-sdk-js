@@ -124,8 +124,6 @@ jobs:
           echo "LOADER_ROLLBACK_VERSION_VALUE=$loader_rollback_version" >> "$GITHUB_ENV"
           echo "Loader scripts rollback version: $loader_rollback_version"
 
-          echo "DATE=$(date)" >> $GITHUB_ENV
-
       - name: Copy the core SDK artifacts from the previous version to the latest version directory
         run: |
           s3_path_prefix="s3://${{ secrets.AWS_PROD_S3_BUCKET_NAME }}"
