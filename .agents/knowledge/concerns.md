@@ -59,3 +59,8 @@
 ## SDK-7262 — Rollback of Older Release Tags
 
 - Old `v*` tags carry the rollback workflow as it existed at tagging time, so dispatching an old tag can run token-dependent steps after token revocation; simply reverting newer workflow changes will not fix that historical tag. Restoring dist-tags for an old safe tag requires each of the four published packages' versions from that tag and a verified maintainer login, or an independently tested OIDC retag path. An npm owner must verify that manual login works with each package's disallow-tokens setting before revoking the token.
+
+## SDK-7263 — Release Egress Enforcement Gaps
+
+- `step-security/harden-runner` in `egress-policy: audit` does not block outbound traffic. On `arc-amd64` release jobs it cannot enforce even a block policy without the StepSecurity ARC agent; confirm the agent or a DevOps-owned Kubernetes network policy before treating ARC CDN deploy, rollback, and helper jobs as protected. Moving CDN jobs to GitHub-hosted runners additionally requires checking AWS OIDC role trust and S3 bucket source-network restrictions.
+- Hosted release-job allowlists derived from workflow calls are provisional until checked against StepSecurity insights from actual release, beta, and rollback runs. `setup-node` npm caching may use variable Azure Blob hosts, while optional release-thread artifact downloads follow API redirects: measure exact hosts or remove the remote cache rather than broadly allowing `*.blob.core.windows.net:443`. Live runs must confirm no blocked calls before asserting enforcement is complete.
