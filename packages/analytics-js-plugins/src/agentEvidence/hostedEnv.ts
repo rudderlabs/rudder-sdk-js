@@ -37,8 +37,11 @@ const readRenderer = (env: typeof window): string | null => {
   }
 };
 
-const toInt = (value: unknown): number | null =>
-  typeof value === 'number' && isFinite(value) ? Math.round(value) : null;
+// Number.isInteger is false for NaN and Infinity. The legacy build polyfills it; it does not polyfill Number.isFinite.
+const toInt = (value: unknown): number | null => {
+  const rounded = typeof value === 'number' ? Math.round(value) : Number.NaN;
+  return Number.isInteger(rounded) ? rounded : null;
+};
 
 /**
  * Low-entropy environment block for the hosted-browser output.
