@@ -65,7 +65,7 @@ class PluginsManager implements IPluginsManager {
     }
     this.setActivePlugins();
     this.registerLocalPlugins();
-    this.registerRemotePlugins();
+    void this.registerRemotePlugins();
     this.attachEffects();
   }
 
@@ -228,12 +228,12 @@ class PluginsManager implements IPluginsManager {
   setActivePlugins() {
     const pluginsToLoad = this.getPluginsToLoadBasedOnConfig();
     // Merging available mandatory and optional plugin name list
-    const availablePlugins = [...Object.keys(pluginsInventory), ...pluginNamesList];
+    const availablePlugins = new Set([...Object.keys(pluginsInventory), ...pluginNamesList]);
     const activePlugins: PluginName[] = [];
     const failedPlugins: string[] = [];
 
     pluginsToLoad.forEach(pluginName => {
-      if (availablePlugins.includes(pluginName)) {
+      if (availablePlugins.has(pluginName)) {
         activePlugins.push(pluginName);
       } else {
         failedPlugins.push(pluginName);
@@ -402,7 +402,7 @@ class PluginsManager implements IPluginsManager {
    * Handle errors
    */
   onError(error: unknown, customMessage?: string, groupingHash?: string | SDKError): void {
-    this.errorHandler.onError({
+    void this.errorHandler.onError({
       error,
       context: PLUGINS_MANAGER,
       customMessage,
