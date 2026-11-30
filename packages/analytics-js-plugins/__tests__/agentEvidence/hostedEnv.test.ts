@@ -1,4 +1,9 @@
-import { classifyRenderer, observeHostedEnv } from '../../src/agentEvidence/hostedEnv';
+import {
+  classifyRenderer,
+  getGpu,
+  observeHostedEnv,
+  readRenderer,
+} from '../../src/agentEvidence/hostedEnv';
 
 describe('AgentEvidence - hosted environment block', () => {
   it('keeps only the GPU class and vendor family', () => {
@@ -40,5 +45,57 @@ describe('AgentEvidence - hosted environment block', () => {
     window.dispatchEvent(new Event('pointerdown'));
     expect(observer.snapshot().inputs.trusted).toBe(0);
     observer.stop();
+  });
+});
+
+describe('AgentEvidence - WebGL renderer probe', () => {
+  const RENDERER = 0x1f01;
+  const UNMASKED_RENDERER_WEBGL = 0x9246;
+
+  const fakeEnv = (renderer: string, unmasked?: string) => {
+    const requested: string[] = [];
+    const loseContext = jest.fn();
+    const gl = {
+      RENDERER,
+      getParameter: (name: number) => {
+        if (name === RENDERER) return renderer;
+        if (name === UNMASKED_RENDERER_WEBGL) return unmasked;
+        return null;
+      },
+      getExtension: (name: string) => {
+        requested.push(name);
+        if (name === 'WEBGL_debug_renderer_info')
+          return unmasked ? { UNMASKED_RENDERER_WEBGL } : null;
+        if (name === 'WEBGL_lose_context') return { loseContext };
+        return null;
+      },
+    };
+    const createElement = jest.fn(() => ({ getContext: () => gl }));
+    const env = { document: { createElement } } as unknown as typeof window;
+    return { env, requested, loseContext, createElement };
+  };
+
+  it('uses a non-generic gl.RENDERER without the debug extension (Firefox)', () => {
+    const { env, requested, loseContext } = fakeEnv('Apple M1, or similar');
+
+    expect(readRenderer(env)).toBe('Apple M1, or similar');
+    expect(requested).not.toContain('WEBGL_debug_renderer_info');
+    expect(loseContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the unmasked renderer only when gl.RENDERER is generic (Chrome, Safari)', () => {
+    const { env, requested, loseContext } = fakeEnv('WebKit WebGL', 'ANGLE (Apple, Apple M5)');
+
+    expect(readRenderer(env)).toBe('ANGLE (Apple, Apple M5)');
+    expect(requested).toContain('WEBGL_debug_renderer_info');
+    expect(loseContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the GPU once per page and reuses it on collector restarts', () => {
+    const { env, createElement } = fakeEnv('WebKit WebGL', 'SwiftShader Device');
+
+    expect(getGpu(env)).toEqual({ class: 'software', vendorFamily: 'google' });
+    expect(getGpu(env)).toEqual({ class: 'software', vendorFamily: 'google' });
+    expect(createElement).toHaveBeenCalledTimes(1);
   });
 });

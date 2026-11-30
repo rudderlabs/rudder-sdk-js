@@ -25,17 +25,51 @@ const classifyRenderer = (renderer: unknown): HostedEnvBlock['gpu'] => {
   };
 };
 
-const readRenderer = (env: typeof window): string | null => {
+// Chrome and Safari mask `gl.RENDERER` with this generic value. Old Firefox versions return "Mozilla".
+const GENERIC_RENDERER = /^(WebKit WebGL|Mozilla)$/i;
+
+const releaseContext = (gl: WebGLRenderingContext | null) => {
   try {
-    const gl = env.document
-      .createElement('canvas')
-      .getContext('webgl') as WebGLRenderingContext | null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    // Nothing to release.
+  }
+};
+
+/**
+ * Reads the GPU renderer string once. Current Firefox returns a sanitized real renderer in
+ * `gl.RENDERER` and logs a deprecation warning for `WEBGL_debug_renderer_info`, so the debug
+ * extension is requested only when the renderer is generic. Browsers limit the number of live
+ * WebGL contexts, so the probe context is released right after the read.
+ */
+const readRenderer = (env: typeof window): string | null => {
+  let gl: WebGLRenderingContext | null = null;
+  try {
+    gl = env.document.createElement('canvas').getContext('webgl') as WebGLRenderingContext | null;
     if (!gl) return null;
+    const renderer = gl.getParameter(gl.RENDERER);
+    if (typeof renderer === 'string' && renderer && !GENERIC_RENDERER.test(renderer)) {
+      return renderer;
+    }
     const info = gl.getExtension('WEBGL_debug_renderer_info');
-    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : renderer;
   } catch {
     return null;
+  } finally {
+    releaseContext(gl);
   }
+};
+
+// The GPU does not change during a page, so collector restarts reuse the first reading.
+const gpuCache = new WeakMap<object, HostedEnvBlock['gpu']>();
+
+const getGpu = (env: typeof window): HostedEnvBlock['gpu'] => {
+  let gpu = gpuCache.get(env);
+  if (!gpu) {
+    gpu = classifyRenderer(readRenderer(env));
+    gpuCache.set(env, gpu);
+  }
+  return gpu;
 };
 
 // Number.isInteger is false for NaN and Infinity. The legacy build polyfills it; it does not polyfill Number.isFinite.
@@ -48,7 +82,7 @@ const toInt = (value: unknown): number | null => {
  * Low-entropy environment block for the hosted-browser output.
  */
 const observeHostedEnv = (env: typeof window = globalThis as typeof window) => {
-  const gpu = classifyRenderer(readRenderer(env));
+  const gpu = getGpu(env);
   const hasFocus = () =>
     typeof env.document.hasFocus === 'function' ? env.document.hasFocus() : null;
   const focusAtLoad = hasFocus();
@@ -104,4 +138,4 @@ const observeHostedEnv = (env: typeof window = globalThis as typeof window) => {
   };
 };
 
-export { observeHostedEnv, classifyRenderer };
+export { observeHostedEnv, classifyRenderer, readRenderer, getGpu };
