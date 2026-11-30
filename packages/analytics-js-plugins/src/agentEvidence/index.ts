@@ -6,6 +6,7 @@ import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 import type { ILogger } from '@rudderstack/analytics-js-common/types/Logger';
 import { generateUUID } from '@rudderstack/analytics-js-common/utilities/uuId';
 import { AGENT_EVIDENCE_PLUGIN } from './constants';
+import { canCollect } from './environment';
 import { observeHostedEnv } from './hostedEnv';
 import { observeSummary } from './summary';
 import { createFrameWriter } from './writer';
@@ -43,7 +44,7 @@ const AgentEvidence = (): ExtensionPlugin => {
   return {
     name: pluginName,
     initialize: (state: ApplicationState) => {
-      if (typeof globalThis.addEventListener === 'function') {
+      if (canCollect()) {
         collectors = startCollectors();
         isAwaitingConsent = state.consents.preConsent.value.enabled === true;
       }
