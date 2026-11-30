@@ -1,4 +1,4 @@
-import { effect } from '@preact/signals-core';
+import { batch, effect } from '@preact/signals-core';
 import type { ExtensionPoint } from '@rudderstack/analytics-js-common/types/PluginEngine';
 import { AgentEvidence } from '../../src/agentEvidence';
 import { resetState, state } from '../../__mocks__/state';
@@ -81,6 +81,32 @@ describe('Plugin - AgentEvidence', () => {
     expect(afterConsent.summary.mouseMoves).toBe(1);
     expect(afterConsent.sequence).toBe(0);
     expect(afterConsent.windowId).not.toBe(beforeConsent.windowId);
+  });
+
+  it('resets before a replayed event when the consent subscription is still deferred', () => {
+    state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: true };
+    const plugin = AgentEvidence();
+    plugin.initialize?.(state);
+
+    const beforeConsent = enrichNext(plugin);
+    window.dispatchEvent(new MouseEvent('mousemove'));
+    let replayed: any;
+    // Buffered consent replay: subscribers run only after the batch, so enrich must reset first.
+    batch(() => {
+      giveConsent(true);
+      replayed = enrichNext(plugin);
+    });
+    window.dispatchEvent(new MouseEvent('mousemove'));
+    const next = enrichNext(plugin);
+
+    expect(replayed.summary.mouseMoves).toBe(0);
+    expect(replayed.windowId).not.toBe(beforeConsent.windowId);
+    // The deferred subscription must not reset a second time.
+    expect(next).toMatchObject({
+      windowId: replayed.windowId,
+      sequence: 1,
+      summary: { mouseMoves: 1 },
+    });
   });
 
   it('keeps the evidence collected before consent when pre-consent events are kept', () => {

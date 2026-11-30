@@ -39,20 +39,22 @@ const stopCollectors = (collectors: Collectors) => {
  */
 const AgentEvidence = (): ExtensionPlugin => {
   let collectors: Collectors | undefined;
+  let isAwaitingConsent = false;
 
   // When the SDK discards the pre-consent events, drop the evidence collected before consent too.
-  // The restart happens at the consent change, so interactions after consent are kept.
-  const watchConsent = (state: ApplicationState) => {
-    let isAwaitingConsent = true;
-    // `subscribe` is a method of the state signal, so the plugin needs no own copy of the signals library.
-    state.consents.preConsent.subscribe(preConsent => {
-      if (!isAwaitingConsent || preConsent.enabled === true || !collectors) return;
-      isAwaitingConsent = false;
-      if (state.consents.postConsent.peek().discardPreConsentEvents === true) {
-        stopCollectors(collectors);
-        collectors = startCollectors();
-      }
-    });
+  // This runs once, at the first of two triggers:
+  // - the pre-consent signal subscription, so interactions between consent and the next event are kept;
+  // - `enrich`, because signal subscribers are deferred while the SDK replays buffered calls inside an
+  //   effect, and a replayed event can reach `enrich` before the subscription runs.
+  const handleConsent = (state: ApplicationState) => {
+    if (!isAwaitingConsent || !collectors || state.consents.preConsent.peek().enabled === true) {
+      return;
+    }
+    isAwaitingConsent = false;
+    if (state.consents.postConsent.peek().discardPreConsentEvents === true) {
+      stopCollectors(collectors);
+      collectors = startCollectors();
+    }
   };
 
   return {
@@ -60,7 +62,11 @@ const AgentEvidence = (): ExtensionPlugin => {
     initialize: (state: ApplicationState) => {
       if (canCollect()) {
         collectors = startCollectors();
-        if (state.consents.preConsent.value.enabled === true) watchConsent(state);
+        if (state.consents.preConsent.value.enabled === true) {
+          isAwaitingConsent = true;
+          // `subscribe` is a method of the state signal, so the plugin needs no own copy of the signals library.
+          state.consents.preConsent.subscribe(() => handleConsent(state));
+        }
       }
       // Report the plugin as loaded only after the collectors exist. Loading the last plugin can
       // release buffered events at once, and those events must get evidence frames too.
@@ -70,6 +76,7 @@ const AgentEvidence = (): ExtensionPlugin => {
       enrich(event: RudderEvent, state: ApplicationState, logger?: ILogger) {
         if (!collectors) return;
         try {
+          handleConsent(state);
           const { summary, hostedEnv, writer } = collectors;
           const frame = writer.next(summary.take(), summary.elapsedMs(), hostedEnv.snapshot());
           event.context.agentEvidence = frame as unknown as RudderEvent['context'][string];
