@@ -1,6 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable class-methods-use-this */
-import { isArray, isBoolean, isDate, isNumber, isObject } from '../../utils/typeChecks';
+import { isBoolean, isDate, isNumber, isObject } from '../../utils/typeChecks';
 import extend from '@ndhoule/extend';
 import each from 'component-each';
 import { NAME, DISPLAY_NAME } from './constants';
@@ -78,7 +78,7 @@ class Kissmetrics {
 
           // stringify arrays inside nested object to be consistent with top level behavior of arrays
           Object.keys(flattenedObj).forEach(objKey => {
-            if (isArray(flattenedObj[objKey])) {
+            if (Array.isArray(flattenedObj[objKey])) {
               flattenedObj[objKey] = flattenedObj[objKey].toString();
             }
           });
@@ -106,7 +106,7 @@ class Kissmetrics {
       for (const key in object) {
         if (Object.prototype.hasOwnProperty.call(object, key)) {
           const value = object[key];
-          const isarray = safe && isArray(value);
+          const isarray = safe && Array.isArray(value);
           const type = Object.prototype.toString.call(value);
           const isobject = type === '[object Object]' || type === '[object Array]';
           const arr = [];
