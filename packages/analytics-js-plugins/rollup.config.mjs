@@ -35,6 +35,7 @@ const moduleType = process.env.MODULE_TYPE || 'cdn';
 const isNpmPackageBuild = moduleType === 'npm';
 const isCDNPackageBuild = moduleType === 'cdn';
 const pluginsMap = {
+  './AgentEvidence': './src/agentEvidence/index.ts',
   './BeaconQueue': './src/beaconQueue/index.ts',
   './CustomConsentManager': './src/customConsentManager/index.ts',
   './DeviceModeDestinations': './src/deviceModeDestinations/index.ts',

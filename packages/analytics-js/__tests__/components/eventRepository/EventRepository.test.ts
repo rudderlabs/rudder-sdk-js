@@ -55,7 +55,8 @@ describe('EventRepository', () => {
       }
       return mockDataplaneEventsQueue;
     },
-  } as IPluginsManager;
+    invokeMultiple: () => [],
+  } as unknown as IPluginsManager;
 
   const testEvent = {
     type: 'track',
@@ -288,6 +289,46 @@ describe('EventRepository', () => {
       defaultLogger,
     );
 
+    invokeSingleSpy.mockRestore();
+  });
+
+  it('should let plugins enrich only the data plane event', () => {
+    const eventRepository = new EventRepository(
+      mockPluginsManager,
+      defaultStoreManager,
+      defaultHttpClient,
+      defaultErrorHandler,
+      defaultLogger,
+    );
+    eventRepository.init();
+
+    const invokeMultipleSpy = jest
+      .spyOn(mockPluginsManager, 'invokeMultiple')
+      .mockImplementation((extPoint?: string, event?: any) => {
+        if (extPoint === 'dataplaneEvent.enrich') {
+          event.context = { ...event.context, agentEvidence: { sequence: 0 } };
+        }
+        return [];
+      });
+    const invokeSingleSpy = jest.spyOn(mockPluginsManager, 'invokeSingle');
+    eventRepository.enqueue({ ...testEvent, context: {} } as any);
+
+    expect(invokeMultipleSpy).toHaveBeenCalledWith(
+      'dataplaneEvent.enrich',
+      expect.any(Object),
+      state,
+      defaultLogger,
+    );
+    const dpEvent = invokeSingleSpy.mock.calls.find(
+      call => call[0] === 'dataplaneEventsQueue.enqueue',
+    )?.[3] as any;
+    const destEvent = invokeSingleSpy.mock.calls.find(
+      call => call[0] === 'destinationsEventsQueue.enqueue',
+    )?.[3] as any;
+    expect(dpEvent.context.agentEvidence).toEqual({ sequence: 0 });
+    expect(destEvent.context.agentEvidence).toBeUndefined();
+
+    invokeMultipleSpy.mockRestore();
     invokeSingleSpy.mockRestore();
   });
 

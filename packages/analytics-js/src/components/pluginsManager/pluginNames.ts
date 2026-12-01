@@ -9,6 +9,7 @@ const localPluginNames: PluginName[] = [];
  * List of plugin names that are loaded as dynamic imports in modern builds
  */
 const pluginNamesList: PluginName[] = [
+  'AgentEvidence',
   'BeaconQueue',
   'CustomConsentManager',
   'DeviceModeDestinations',

@@ -157,8 +157,9 @@ const getExternalsConfig = () => {
     return externalGlobalsConfig;
   }
 
-  // Lite build: exclude device mode, storage legacy, and linker plugins
+  // Lite build: exclude agent evidence, device mode, storage legacy, and linker plugins
   if (isLiteBuild) {
+    externalGlobalsConfig['@rudderstack/analytics-js-plugins/agentEvidence'] = '{}';
     externalGlobalsConfig['@rudderstack/analytics-js-plugins/deviceModeDestinations'] = '{}';
     externalGlobalsConfig['@rudderstack/analytics-js-plugins/deviceModeTransformation'] = '{}';
     externalGlobalsConfig['@rudderstack/analytics-js-plugins/nativeDestinationQueue'] = '{}';
@@ -171,6 +172,10 @@ const getExternalsConfig = () => {
   if (isDynamicCustomBuild) {
     if (!bundledPluginsList.includes('BeaconQueue')) {
       externalGlobalsConfig['@rudderstack/analytics-js-plugins/beaconQueue'] = '{}';
+    }
+
+    if (!bundledPluginsList.includes('AgentEvidence')) {
+      externalGlobalsConfig['@rudderstack/analytics-js-plugins/agentEvidence'] = '{}';
     }
 
     if (!bundledPluginsList.includes('CustomConsentManager')) {
