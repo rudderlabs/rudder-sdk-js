@@ -228,12 +228,12 @@ class PluginsManager implements IPluginsManager {
   setActivePlugins() {
     const pluginsToLoad = this.getPluginsToLoadBasedOnConfig();
     // Merging available mandatory and optional plugin name list
-    const availablePlugins = new Set([...Object.keys(pluginsInventory), ...pluginNamesList]);
+    const availablePlugins = [...Object.keys(pluginsInventory), ...pluginNamesList];
     const activePlugins: PluginName[] = [];
     const failedPlugins: string[] = [];
 
     pluginsToLoad.forEach(pluginName => {
-      if (availablePlugins.has(pluginName)) {
+      if (availablePlugins.includes(pluginName)) {
         activePlugins.push(pluginName);
       } else {
         failedPlugins.push(pluginName);
