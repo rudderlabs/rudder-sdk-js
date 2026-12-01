@@ -26,7 +26,7 @@ export type SummaryCounters = {
   keyGapMsSum: number;
   pastes: number;
   touchEvents: number; // touchstart events; guard for the desktop pointer rules
-  excludedKeys: number; // key presses on password, card, one-time-code and customer-excluded fields
+  excludedKeys: number; // key presses dropped from timing (sensitive fields, customer-excluded elements, or non-text controls)
 };
 
 export type SummaryDelta = SummaryCounters & {

@@ -91,6 +91,18 @@ describe('AgentEvidence - WebGL renderer probe', () => {
     expect(loseContext).toHaveBeenCalledTimes(1);
   });
 
+  it('returns unavailable when gl.RENDERER is generic and the debug extension is missing or still generic', () => {
+    const missing = fakeEnv('WebKit WebGL');
+    expect(readRenderer(missing.env)).toBeNull();
+    expect(getGpu(missing.env)).toEqual({ class: 'unavailable', vendorFamily: 'unknown' });
+    expect(missing.requested).toContain('WEBGL_debug_renderer_info');
+    expect(missing.loseContext).toHaveBeenCalledTimes(2);
+
+    const stillGeneric = fakeEnv('Mozilla', 'Mozilla');
+    expect(readRenderer(stillGeneric.env)).toBeNull();
+    expect(getGpu(stillGeneric.env)).toEqual({ class: 'unavailable', vendorFamily: 'unknown' });
+  });
+
   it('reads the GPU once per page and reuses it on collector restarts', () => {
     const { env, createElement } = fakeEnv('WebKit WebGL', 'SwiftShader Device');
 

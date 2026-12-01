@@ -95,18 +95,27 @@ describe('AgentEvidence - summary collector', () => {
     expect(collector.take()).toMatchObject({ keys: 2, keyGaps: 0, burstKeyGaps: 0 });
   });
 
-  it('pairs key presses by physical key only and never by the typed character', () => {
+  it('skips hold pairing when event.code is empty while keeping key gaps and ignoring event.key', () => {
     const press = (t: number, type: string, key: string) =>
       at(
         t,
         document.getElementById('name')!,
         new KeyboardEvent(type, { code: '', key, bubbles: true }),
       );
-    // Without event.code, keydown 'a' and keyup 'A' still pair through the anonymous slot.
+    // Overlapping presses without event.code must not pair across keys and create a false short hold.
     press(0, 'keydown', 'a');
-    press(80, 'keyup', 'A');
+    press(68, 'keydown', 'b');
+    press(70, 'keyup', 'a');
+    press(140, 'keyup', 'b');
 
-    expect(collector.take()).toMatchObject({ keys: 1, keyHoldMsSum: 80 });
+    expect(collector.take()).toMatchObject({
+      keys: 0,
+      shortKeys: 0,
+      keyHoldMsSum: 0,
+      keyGaps: 1,
+      burstKeyGaps: 0,
+      keyGapMsSum: 68,
+    });
   });
 
   it('drops key timing on password, card and customer-excluded fields and counts the presses', () => {

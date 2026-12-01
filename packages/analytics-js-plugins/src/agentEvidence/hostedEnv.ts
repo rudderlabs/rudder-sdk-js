@@ -52,7 +52,11 @@ const readRenderer = (env: typeof window): string | null => {
       return renderer;
     }
     const info = gl.getExtension('WEBGL_debug_renderer_info');
-    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : renderer;
+    if (!info) return null;
+    const unmasked = gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+    return typeof unmasked === 'string' && unmasked && !GENERIC_RENDERER.test(unmasked)
+      ? unmasked
+      : null;
   } catch {
     return null;
   } finally {

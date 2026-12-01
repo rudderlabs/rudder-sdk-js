@@ -52,7 +52,8 @@ const observeSummary = (env: typeof window = globalThis as typeof window) => {
     env.addEventListener(type, handler, { passive: true, capture: true });
     removers.push(() => env.removeEventListener(type, handler, { capture: true }));
   };
-  // Without `event.code` (IE11, some virtual keyboards), all presses share one anonymous pending slot.
+  // Only pair holds when a physical key code is present. Without `event.code` (IE11, some virtual
+  // keyboards), overlapping presses cannot be paired safely without reading `event.key`.
   const keyIdOf = (event: KeyboardEvent): string => event.code || '';
 
   listen('mousemove', () => {
@@ -94,10 +95,12 @@ const observeSummary = (env: typeof window = globalThis as typeof window) => {
       }
     }
     lastKeyDownAt = downAt;
-    pendingKeys.set(keyIdOf(event), downAt);
+    const keyId = keyIdOf(event);
+    if (keyId) pendingKeys.set(keyId, downAt);
   });
   listen('keyup', (event: KeyboardEvent) => {
     const keyId = keyIdOf(event);
+    if (!keyId) return;
     const downAt = pendingKeys.get(keyId);
     if (downAt === undefined) return;
     pendingKeys.delete(keyId);
