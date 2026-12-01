@@ -84,4 +84,44 @@ const isStorageAvailable = (
   return false;
 };
 
-export { isStorageQuotaExceeded, isStorageAvailable };
+const setLocalStorageItem = (storage: Storage, key: string, value: unknown): void => {
+  if (key) {
+    // Keep the same encoding used by existing SDK storage entries.
+    const encoded =
+      typeof value === 'function' ? String(value) : (JSON.stringify(value) ?? 'undefined');
+    storage.setItem(key, encoded);
+  }
+};
+
+const getLocalStorageItem = (storage: Storage, key: string): any => {
+  const value = storage.getItem(key);
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+};
+
+const getStorageKeys = (storage: Storage): string[] => {
+  const keys: string[] = [];
+  const { length } = storage;
+  for (let index = 0; index < length; index += 1) {
+    const key = storage.key(index);
+    if (key !== null) {
+      keys.push(key);
+    }
+  }
+  return keys;
+};
+
+export {
+  isStorageQuotaExceeded,
+  isStorageAvailable,
+  setLocalStorageItem,
+  getLocalStorageItem,
+  getStorageKeys,
+};

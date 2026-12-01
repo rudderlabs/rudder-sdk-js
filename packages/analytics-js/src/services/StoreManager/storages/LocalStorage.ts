@@ -3,24 +3,20 @@ import type { ILogger } from '@rudderstack/analytics-js-common/types/Logger';
 import { mergeDeepRight } from '@rudderstack/analytics-js-common/utilities/object';
 import { LOCAL_STORAGE } from '@rudderstack/analytics-js-common/constants/storages';
 import type { Nullable } from '@rudderstack/analytics-js-common/types/Nullable';
-import { isStorageAvailable } from '@rudderstack/analytics-js-common/utilities/storage';
+import {
+  getLocalStorageItem,
+  getStorageKeys,
+  isStorageAvailable,
+  setLocalStorageItem,
+} from '@rudderstack/analytics-js-common/utilities/storage';
 import { defaultLogger } from '../../Logger';
-import { LOCAL_STORAGE_PROBE_KEY } from '../../../constants/storage';
 import { getDefaultLocalStorageOptions } from './defaultOptions';
 import { InMemoryStorage } from './InMemoryStorage';
 
-const selectStorage = (): Storage => {
-  try {
-    const storage = window.localStorage;
-    storage.setItem(LOCAL_STORAGE_PROBE_KEY, 'yes');
-    storage.removeItem(LOCAL_STORAGE_PROBE_KEY);
-    return storage;
-  } catch {
-    return new InMemoryStorage();
-  }
-};
-
-const storage = selectStorage();
+const storage: Storage =
+  typeof window !== 'undefined' && isStorageAvailable(LOCAL_STORAGE)
+    ? window.localStorage
+    : new InMemoryStorage();
 
 /**
  * A storage utility to persist values in localstorage via Storage interface
@@ -45,26 +41,12 @@ class LocalStorage implements IStorage {
   }
 
   setItem(key: string, value: unknown) {
-    if (key) {
-      // Keep the same encoding used by existing SDK storage entries.
-      const encoded =
-        typeof value === 'function' ? String(value) : (JSON.stringify(value) ?? 'undefined');
-      storage.setItem(key, encoded);
-    }
+    setLocalStorageItem(storage, key, value);
     this.length = storage.length;
   }
 
   getItem(key: string): any {
-    const value = storage.getItem(key);
-    if (typeof value !== 'string') {
-      return null;
-    }
-
-    try {
-      return JSON.parse(value);
-    } catch {
-      return value;
-    }
+    return getLocalStorageItem(storage, key);
   }
 
   removeItem(key: string) {
@@ -83,15 +65,7 @@ class LocalStorage implements IStorage {
   }
 
   keys(): string[] {
-    const keys: string[] = [];
-    const { length } = storage;
-    for (let index = 0; index < length; index += 1) {
-      const key = storage.key(index);
-      if (key !== null) {
-        keys.push(key);
-      }
-    }
-    return keys;
+    return getStorageKeys(storage);
   }
 }
 
