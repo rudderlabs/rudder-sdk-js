@@ -1,6 +1,7 @@
 /* eslint-disable class-methods-use-this */
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import { loadNativeSdk } from './nativeSdkLoader';
 
 const logger = new Logger(DISPLAY_NAME);
@@ -14,6 +15,10 @@ class GoogleTagManager {
     this.containerID = config.containerID;
     this.name = NAME;
     this.serverUrl = config.serverUrl;
+    this.serverUrlIntegrity =
+      this.serverUrl && isValidSriValue(config.serverUrlIntegrity)
+        ? config.serverUrlIntegrity
+        : undefined;
     this.environmentID = config.environmentID;
     this.authorizationToken = config.authorizationToken;
     ({
@@ -23,8 +28,18 @@ class GoogleTagManager {
     } = destinationInfo ?? {});
   }
 
+  getVendorSdkPinSupport() {
+    return this.serverUrlIntegrity ? 'customer' : 'none';
+  }
+
   init() {
-    loadNativeSdk(this.containerID, this.serverUrl, this.environmentID, this.authorizationToken);
+    loadNativeSdk(
+      this.containerID,
+      this.serverUrl,
+      this.environmentID,
+      this.authorizationToken,
+      this.serverUrlIntegrity,
+    );
   }
 
   isLoaded() {

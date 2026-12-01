@@ -1,3 +1,4 @@
+/* eslint-disable compat/compat -- test-only use of String.repeat */
 import Bugsnag from '../src/integrations/Bugsnag/browser';
 import Iterable from '../src/integrations/Iterable/browser';
 import Keen from '../src/integrations/Keen/browser';
@@ -15,12 +16,19 @@ import GoogleAds from '../src/integrations/GoogleAds/browser';
 import Appcues from '../src/integrations/Appcues/browser';
 import Rockerbox from '../src/integrations/Rockerbox/browser';
 import Mixpanel from '../src/integrations/Mixpanel/browser';
+import AdobeAnalytics from '../src/integrations/AdobeAnalytics/browser';
+import GoogleTagManager from '../src/integrations/GoogleTagManager/browser';
+import Matomo from '../src/integrations/Matomo/browser';
+import PostAffiliatePro from '../src/integrations/PostAffiliatePro/browser';
+import Posthog from '../src/integrations/Posthog/browser';
 import { ScriptLoader } from '@rudderstack/analytics-js-legacy-utilities/ScriptLoader';
 
 jest.mock('@rudderstack/analytics-js-legacy-utilities/ScriptLoader', () => ({
   ScriptLoader: jest.fn(),
 }));
 
+const hash = `sha384-${'a'.repeat(64)}`;
+const invalidHash = `sha384-${'a'.repeat(63)}`;
 let inserted;
 beforeEach(() => {
   jest.clearAllMocks();
@@ -111,7 +119,7 @@ test.each([
   const integration = new Appcues({ nativeSdkUrl, accountId: 'account' }, {});
   expect(integration.getVendorSdkPinSupport()).toBe(support);
   integration.init();
-  expect(ScriptLoader).toHaveBeenCalledWith('appcues-id', url);
+  expect(ScriptLoader).toHaveBeenCalledWith('appcues-id', url, { integrity: undefined });
 });
 
 test.each([
@@ -155,6 +163,91 @@ test.each([
     customUrl === undefined ? '//cdn.mxpnl.com/libs/mixpanel-2-latest.min.js' : String(customUrl),
   );
 });
+
+test.each([
+  [GoogleTagManager, 'serverUrl', 'serverUrlIntegrity'],
+  [PostAffiliatePro, 'url', 'urlIntegrity'],
+  [Posthog, 'yourInstance', 'yourInstanceIntegrity'],
+])('%p only qualifies with customer URL and valid SRI', (Integration, urlKey, hashKey) => {
+  for (const url of [undefined, '', 'https://customer.example/sdk.js']) {
+    for (const integrity of [undefined, invalidHash, hash]) {
+      const instance = new Integration({ [urlKey]: url, [hashKey]: integrity }, {});
+      expect(instance.getVendorSdkPinSupport()).toBe(
+        url && integrity === hash ? 'customer' : 'none',
+      );
+    }
+  }
+});
+
+test.each([false, true])(
+  'Adobe selects only the %s heartbeat proxy for strict support',
+  heartbeat => {
+    for (const selectedUrl of [undefined, 'https://customer.example/script.js']) {
+      for (const selectedHash of [undefined, invalidHash, hash]) {
+        const config = {
+          heartbeatTrackingServerUrl: heartbeat ? 'https://tracking.example' : '',
+          proxyNormalUrl: heartbeat ? 'https://unused.example/normal.js' : selectedUrl,
+          proxyHeartbeatUrl: heartbeat ? selectedUrl : 'https://unused.example/heartbeat.js',
+          proxyNormalUrlIntegrity: heartbeat ? hash : selectedHash,
+          proxyHeartbeatUrlIntegrity: heartbeat ? selectedHash : hash,
+        };
+        expect(new AdobeAnalytics(config, {}).getVendorSdkPinSupport()).toBe(
+          selectedUrl && selectedHash === hash ? 'customer' : 'none',
+        );
+      }
+    }
+  },
+);
+
+test.each(['premise', 'cloud', undefined])('Matomo %s requires a premise URL and hash', version => {
+  for (const premiseUrl of [undefined, 'https://customer.example/matomo.js']) {
+    for (const integrity of [undefined, invalidHash, hash]) {
+      const instance = new Matomo(
+        { matomoVersion: version, premiseUrl, premiseUrlIntegrity: integrity },
+        {},
+      );
+      expect(instance.getVendorSdkPinSupport()).toBe(
+        version === 'premise' && premiseUrl && integrity === hash ? 'customer' : 'none',
+      );
+    }
+  }
+});
+
+test.each([GA4, GA4_V2, GoogleAds])('%p keeps URL-only customer classification', Integration => {
+  for (const sdkBaseUrlIntegrity of [undefined, invalidHash, hash]) {
+    expect(
+      new Integration(
+        { sdkBaseUrl: 'https://customer.example', sdkBaseUrlIntegrity },
+        {},
+      ).getVendorSdkPinSupport(),
+    ).toBe('customer');
+    expect(new Integration({ sdkBaseUrlIntegrity }, {}).getVendorSdkPinSupport()).toBe('none');
+  }
+});
+
+test.each([undefined, invalidHash, hash])(
+  'Appcues and Rockerbox keep URL-only support with hash %s',
+  integrity => {
+    expect(
+      new Appcues(
+        { nativeSdkUrl: '/sdk.js', nativeSdkUrlIntegrity: integrity },
+        {},
+      ).getVendorSdkPinSupport(),
+    ).toBe('customer');
+    expect(
+      new Rockerbox(
+        { customDomain: 'example.com', customDomainIntegrity: integrity },
+        {},
+      ).getVendorSdkPinSupport(),
+    ).toBe('customer');
+    expect(new Appcues({ nativeSdkUrlIntegrity: integrity }, {}).getVendorSdkPinSupport()).toBe(
+      'none',
+    );
+    expect(new Rockerbox({ customDomainIntegrity: integrity }, {}).getVendorSdkPinSupport()).toBe(
+      'none',
+    );
+  },
+);
 
 test('Mixpanel checks the global at load time, including an absent global', () => {
   delete window.MIXPANEL_CUSTOM_LIB_URL;

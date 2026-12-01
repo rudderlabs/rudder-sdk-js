@@ -5,6 +5,7 @@
 // Research Spec: https://www.notion.so/rudderstacks/Matomo-c5a76c7838b94190a3374887b94a176e
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import {
   goalIdMapping,
   ecommerceEventsMapping,
@@ -43,6 +44,13 @@ class Matomo {
     this.disableBrowserFeatureDetection = config.disableBrowserFeatureDetection;
     this.matomoVersion = config.matomoVersion;
     this.premiseUrl = config.premiseUrl;
+    this.premiseUrlIntegrity =
+      this.matomoVersion === 'premise' &&
+      typeof this.premiseUrl === 'string' &&
+      this.premiseUrl &&
+      isValidSriValue(config.premiseUrlIntegrity)
+        ? config.premiseUrlIntegrity
+        : undefined;
 
     this.ecomEvents = {
       SET_ECOMMERCE_VIEW: 'SET_ECOMMERCE_VIEW',
@@ -59,8 +67,18 @@ class Matomo {
     } = destinationInfo ?? {});
   }
 
+  getVendorSdkPinSupport() {
+    return this.premiseUrlIntegrity ? 'customer' : 'none';
+  }
+
   loadScript() {
-    loadNativeSdk(this.matomoVersion, this.premiseUrl, this.serverUrl, this.siteId);
+    loadNativeSdk(
+      this.matomoVersion,
+      this.premiseUrl,
+      this.serverUrl,
+      this.siteId,
+      this.premiseUrlIntegrity,
+    );
   }
 
   init() {

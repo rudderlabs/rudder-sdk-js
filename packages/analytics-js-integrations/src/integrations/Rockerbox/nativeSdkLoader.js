@@ -1,6 +1,6 @@
 import { LOAD_ORIGIN } from '@rudderstack/analytics-js-legacy-utilities/constants';
 
-function loadNativeSdk(customDomain, enableCookieSync, clientAuthId) {
+function loadNativeSdk(customDomain, enableCookieSync, clientAuthId, integrity) {
   const host = customDomain ? customDomain : 'getrockerbox.com';
   const library = customDomain && enableCookieSync ? 'wxyz.rb' : 'wxyz.v2';
   (function (d, RB) {
@@ -19,6 +19,10 @@ function loadNativeSdk(customDomain, enableCookieSync, clientAuthId) {
       a.type = 'text/javascript';
       a.async = !0;
       a.src = `https://${host}/assets/${library}.js`;
+      if (integrity) {
+        a.integrity = integrity;
+        a.crossOrigin = 'anonymous';
+      }
       a.dataset.loader = LOAD_ORIGIN;
       const f = d.getElementsByTagName('script')[0];
       f.parentNode.insertBefore(a, f);
