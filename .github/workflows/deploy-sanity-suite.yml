@@ -124,6 +124,8 @@ jobs:
           elif [ "$INPUT_ENVIRONMENT" == "beta" ]; then
             echo "SDK_CDN_VERSION_PATH_PREFIX=beta/${INPUT_BETA_IDENTIFIER}/" >> $GITHUB_ENV
             echo "SUITE_CDN_PATH=/beta/${INPUT_BETA_IDENTIFIER}" >> $GITHUB_ENV
+            # Beta paths are per commit, so their files are never replaced.
+            echo "S3_DIR_NO_OVERWRITE=--no-overwrite" >> $GITHUB_ENV
           else
             echo "SDK_CDN_VERSION_PATH_PREFIX=dev/latest/" >> $GITHUB_ENV
             echo "SUITE_CDN_PATH=/dev" >> $GITHUB_ENV
@@ -177,7 +179,7 @@ jobs:
 
       - name: Sync files to S3
         run: |
-          aws s3 cp packages/sanity-suite/dist/ s3://${{ secrets.AWS_S3_BUCKET_NAME }}/sanity-suite${{ env.SUITE_CDN_PATH }}/ --recursive --cache-control ${{ env.CACHE_CONTROL }}
+          aws s3 cp packages/sanity-suite/dist/ s3://${{ secrets.AWS_S3_BUCKET_NAME }}/sanity-suite${{ env.SUITE_CDN_PATH }}/ --recursive --cache-control ${{ env.CACHE_CONTROL }} ${{ env.S3_DIR_NO_OVERWRITE }}
 
       # E2E jobs in deploy-prod, deploy-staging, deploy-dev, deploy-beta and
       # rollback all `needs:` this job, so it has to block on the invalidation
