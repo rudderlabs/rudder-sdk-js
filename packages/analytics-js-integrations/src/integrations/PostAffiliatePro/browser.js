@@ -40,7 +40,7 @@ class PostAffiliatePro {
   }
 
   getVendorSdkPinSupport() {
-    return this.urlIntegrity ? 'customer' : 'none';
+    return this.url ? 'customer' : 'none';
   }
 
   init() {

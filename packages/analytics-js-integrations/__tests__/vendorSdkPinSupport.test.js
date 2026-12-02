@@ -88,16 +88,18 @@ describe.each([GA4, GA4_V2, GoogleAds])('%p customer URL support', Integration =
     expect(new URL(url).hostname).toBe('www.googletagmanager.com');
   });
   test.each([
-    'https://www.googletagmanager.com',
-    'https://www.googletagmanager.com/gtag/js',
-    'https://customer.example',
-    'https://customer.example/custom///',
-  ])('supplied sdkBaseUrl counts as customer: %s', sdkBaseUrl => {
+    ['https://www.googletagmanager.com', 'none'],
+    ['https://www.googletagmanager.com/', 'none'],
+    ['https://www.googletagmanager.com/gtag/js', 'none'],
+    ['https://www.googletagmanager.com/gtag/js///', 'none'],
+    ['https://customer.example', 'customer'],
+    ['https://customer.example/custom///', 'customer'],
+  ])('sdkBaseUrl %s has %s support', (sdkBaseUrl, support) => {
     const integration = new Integration(
       { sdkBaseUrl, measurementId: 'G-123' },
       { getUserId: () => undefined },
     );
-    expect(integration.getVendorSdkPinSupport()).toBe('customer');
+    expect(integration.getVendorSdkPinSupport()).toBe(support);
     integration.init();
     const url = Integration === GoogleAds ? inserted[0].src : ScriptLoader.mock.calls[0][1];
     expect(url).toContain(sdkBaseUrl.replace(/\/+$/, ''));
@@ -165,22 +167,58 @@ test.each([
 });
 
 test.each([
-  [GoogleTagManager, 'serverUrl', 'serverUrlIntegrity'],
-  [PostAffiliatePro, 'url', 'urlIntegrity'],
-  [Posthog, 'yourInstance', 'yourInstanceIntegrity'],
-])('%p only qualifies with customer URL and valid SRI', (Integration, urlKey, hashKey) => {
-  for (const url of [undefined, '', 'https://customer.example/sdk.js']) {
+  [GA4, 'sdkBaseUrl', 'sdkBaseUrlIntegrity', 'https://customer.example', {}],
+  [GA4_V2, 'sdkBaseUrl', 'sdkBaseUrlIntegrity', 'https://customer.example', {}],
+  [GoogleAds, 'sdkBaseUrl', 'sdkBaseUrlIntegrity', 'https://customer.example', {}],
+  [Appcues, 'nativeSdkUrl', 'nativeSdkUrlIntegrity', 'https://customer.example/sdk.js', {}],
+  [Rockerbox, 'customDomain', 'customDomainIntegrity', 'customer.example', {}],
+  [
+    AdobeAnalytics,
+    'proxyNormalUrl',
+    'proxyNormalUrlIntegrity',
+    'https://customer.example/sdk.js',
+    {},
+  ],
+  [GoogleTagManager, 'serverUrl', 'serverUrlIntegrity', 'https://customer.example', {}],
+  [
+    Matomo,
+    'premiseUrl',
+    'premiseUrlIntegrity',
+    'https://customer.example/matomo.js',
+    { matomoVersion: 'premise' },
+  ],
+  [PostAffiliatePro, 'url', 'urlIntegrity', 'https://customer.example/sdk.js', {}],
+  [Posthog, 'yourInstance', 'yourInstanceIntegrity', 'https://customer.example', {}],
+])(
+  '%p classifies %s independently of its optional hash',
+  (Integration, urlKey, hashKey, url, config) => {
     for (const integrity of [undefined, invalidHash, hash]) {
-      const instance = new Integration({ [urlKey]: url, [hashKey]: integrity }, {});
-      expect(instance.getVendorSdkPinSupport()).toBe(
-        url && integrity === hash ? 'customer' : 'none',
-      );
+      for (const absentUrl of [undefined, '']) {
+        expect(
+          new Integration(
+            { ...config, [urlKey]: absentUrl, [hashKey]: integrity },
+            {},
+          ).getVendorSdkPinSupport(),
+        ).toBe('none');
+      }
+      expect(
+        new Integration(
+          { ...config, [urlKey]: url, [hashKey]: integrity },
+          {},
+        ).getVendorSdkPinSupport(),
+      ).toBe('customer');
     }
-  }
+  },
+);
+
+test.each([undefined, '', '/', '///'])('PostHog does not count fallback from %s', yourInstance => {
+  expect(
+    new Posthog({ yourInstance, yourInstanceIntegrity: hash }, {}).getVendorSdkPinSupport(),
+  ).toBe('none');
 });
 
 test.each([false, true])(
-  'Adobe selects only the %s heartbeat proxy for strict support',
+  'Adobe selects only the %s heartbeat proxy for customer support',
   heartbeat => {
     for (const selectedUrl of [undefined, 'https://customer.example/script.js']) {
       for (const selectedHash of [undefined, invalidHash, hash]) {
@@ -192,14 +230,14 @@ test.each([false, true])(
           proxyHeartbeatUrlIntegrity: heartbeat ? selectedHash : hash,
         };
         expect(new AdobeAnalytics(config, {}).getVendorSdkPinSupport()).toBe(
-          selectedUrl && selectedHash === hash ? 'customer' : 'none',
+          selectedUrl ? 'customer' : 'none',
         );
       }
     }
   },
 );
 
-test.each(['premise', 'cloud', undefined])('Matomo %s requires a premise URL and hash', version => {
+test.each(['premise', 'cloud', undefined])('Matomo %s requires an active premise URL', version => {
   for (const premiseUrl of [undefined, 'https://customer.example/matomo.js']) {
     for (const integrity of [undefined, invalidHash, hash]) {
       const instance = new Matomo(
@@ -207,45 +245,24 @@ test.each(['premise', 'cloud', undefined])('Matomo %s requires a premise URL and
         {},
       );
       expect(instance.getVendorSdkPinSupport()).toBe(
-        version === 'premise' && premiseUrl && integrity === hash ? 'customer' : 'none',
+        version === 'premise' && premiseUrl ? 'customer' : 'none',
       );
     }
   }
 });
 
-test.each([GA4, GA4_V2, GoogleAds])('%p keeps URL-only customer classification', Integration => {
-  for (const sdkBaseUrlIntegrity of [undefined, invalidHash, hash]) {
-    expect(
-      new Integration(
-        { sdkBaseUrl: 'https://customer.example', sdkBaseUrlIntegrity },
-        {},
-      ).getVendorSdkPinSupport(),
-    ).toBe('customer');
-    expect(new Integration({ sdkBaseUrlIntegrity }, {}).getVendorSdkPinSupport()).toBe('none');
-  }
-});
-
-test.each([undefined, invalidHash, hash])(
-  'Appcues and Rockerbox keep URL-only support with hash %s',
-  integrity => {
-    expect(
-      new Appcues(
-        { nativeSdkUrl: '/sdk.js', nativeSdkUrlIntegrity: integrity },
-        {},
-      ).getVendorSdkPinSupport(),
-    ).toBe('customer');
-    expect(
-      new Rockerbox(
-        { customDomain: 'example.com', customDomainIntegrity: integrity },
-        {},
-      ).getVendorSdkPinSupport(),
-    ).toBe('customer');
-    expect(new Appcues({ nativeSdkUrlIntegrity: integrity }, {}).getVendorSdkPinSupport()).toBe(
-      'none',
-    );
-    expect(new Rockerbox({ customDomainIntegrity: integrity }, {}).getVendorSdkPinSupport()).toBe(
-      'none',
-    );
+test.each([GA4, GA4_V2, GoogleAds])(
+  '%p ignores hash for Google default URL support',
+  Integration => {
+    for (const sdkBaseUrlIntegrity of [undefined, invalidHash, hash]) {
+      expect(
+        new Integration(
+          { sdkBaseUrl: 'https://www.googletagmanager.com/gtag/js/', sdkBaseUrlIntegrity },
+          {},
+        ).getVendorSdkPinSupport(),
+      ).toBe('none');
+      expect(new Integration({ sdkBaseUrlIntegrity }, {}).getVendorSdkPinSupport()).toBe('none');
+    }
   },
 );
 

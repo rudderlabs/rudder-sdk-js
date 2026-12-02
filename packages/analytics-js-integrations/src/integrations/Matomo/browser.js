@@ -68,7 +68,11 @@ class Matomo {
   }
 
   getVendorSdkPinSupport() {
-    return this.premiseUrlIntegrity ? 'customer' : 'none';
+    return this.matomoVersion === 'premise' &&
+      typeof this.premiseUrl === 'string' &&
+      this.premiseUrl
+      ? 'customer'
+      : 'none';
   }
 
   loadScript() {

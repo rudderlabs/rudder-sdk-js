@@ -54,6 +54,7 @@ describe('GoogleTagManager', () => {
         config.environmentID,
         config.authorizationToken,
         undefined,
+        undefined,
       );
     });
   });

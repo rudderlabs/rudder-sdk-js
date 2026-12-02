@@ -20,6 +20,7 @@ class Posthog {
     this.analytics = analytics;
     this.teamApiKey = config.teamApiKey;
     const customerInstance = removeTrailingSlashes(config.yourInstance);
+    this.hasCustomerInstance = Boolean(customerInstance);
     this.yourInstance = customerInstance || 'https://app.posthog.com';
     this.yourInstanceIntegrity =
       customerInstance && isValidSriValue(config.yourInstanceIntegrity)
@@ -43,7 +44,7 @@ class Posthog {
   }
 
   getVendorSdkPinSupport() {
-    return this.yourInstanceIntegrity ? 'customer' : 'none';
+    return this.hasCustomerInstance ? 'customer' : 'none';
   }
 
   init() {

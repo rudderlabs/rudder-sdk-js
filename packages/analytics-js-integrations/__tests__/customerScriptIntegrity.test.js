@@ -103,6 +103,22 @@ test.each(
   },
 );
 
+test.each([
+  [GA4, { sdkBaseUrl: 'https://www.googletagmanager.com', measurementId: 'G-123' }],
+  [GA4_V2, { sdkBaseUrl: 'https://www.googletagmanager.com', measurementId: 'G-123' }],
+  [GoogleAds, { sdkBaseUrl: 'https://www.googletagmanager.com/gtag/js', conversionID: 'AW-123' }],
+])(
+  '%p applies SRI to an explicitly set Google default URL without customer support',
+  (Integration, config) => {
+    const instance = new Integration({ ...config, sdkBaseUrlIntegrity: hash }, analytics);
+    expect(instance.getVendorSdkPinSupport()).toBe('none');
+    instance.init();
+    const script = document.querySelector('script[src]');
+    expect(script.integrity).toBe(hash);
+    expect(script.getAttribute('crossorigin')).toBe('anonymous');
+  },
+);
+
 test.each([false, true])(
   'Rockerbox preserves cookie sync asset with SRI (%s)',
   enableCookieSync => {
@@ -160,6 +176,33 @@ test('Google Ads retains dataLayer readiness without a valid hash', () => {
       sdkBaseUrlIntegrity: invalid,
       conversionID: 'AW-123',
     },
+    analytics,
+  );
+  instance.init();
+  expect(instance.isReady()).toBe(true);
+});
+
+test('GTM waits for its own SRI script even if another tag populated dataLayer', () => {
+  window.dataLayer = [];
+  window.dataLayer.push = jest.fn();
+  const instance = new GoogleTagManager(
+    { serverUrl: 'https://customer.example', serverUrlIntegrity: hash, containerID: 'GTM-123' },
+    analytics,
+  );
+  instance.init();
+  expect(instance.isLoaded()).toBe(true);
+  const script = document.querySelector('script[src]');
+  script.dispatchEvent(new Event('error'));
+  expect(instance.isReady()).toBe(false);
+  script.dispatchEvent(new Event('load'));
+  expect(instance.isReady()).toBe(true);
+});
+
+test.each([undefined, invalid])('GTM keeps dataLayer readiness without valid SRI (%s)', value => {
+  window.dataLayer = [];
+  window.dataLayer.push = jest.fn();
+  const instance = new GoogleTagManager(
+    { serverUrl: 'https://customer.example', serverUrlIntegrity: value, containerID: 'GTM-123' },
     analytics,
   );
   instance.init();

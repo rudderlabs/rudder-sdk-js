@@ -47,10 +47,8 @@ class AdobeAnalytics {
   }
 
   getVendorSdkPinSupport() {
-    const integrity = this.heartbeatTrackingServerUrl
-      ? this.proxyHeartbeatUrlIntegrity
-      : this.proxyNormalUrlIntegrity;
-    return integrity ? 'customer' : 'none';
+    const url = this.heartbeatTrackingServerUrl ? this.proxyHeartbeatUrl : this.proxyNormalUrl;
+    return url ? 'customer' : 'none';
   }
 
   init() {

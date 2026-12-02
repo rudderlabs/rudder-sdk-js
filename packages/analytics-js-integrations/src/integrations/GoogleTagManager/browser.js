@@ -29,16 +29,22 @@ class GoogleTagManager {
   }
 
   getVendorSdkPinSupport() {
-    return this.serverUrlIntegrity ? 'customer' : 'none';
+    return this.serverUrl ? 'customer' : 'none';
   }
 
   init() {
+    this.sdkScriptLoaded = false;
     loadNativeSdk(
       this.containerID,
       this.serverUrl,
       this.environmentID,
       this.authorizationToken,
       this.serverUrlIntegrity,
+      this.serverUrlIntegrity
+        ? () => {
+            this.sdkScriptLoaded = true;
+          }
+        : undefined,
     );
   }
 
@@ -51,7 +57,7 @@ class GoogleTagManager {
   }
 
   isReady() {
-    return this.isLoaded();
+    return this.serverUrlIntegrity ? this.sdkScriptLoaded && this.isLoaded() : this.isLoaded();
   }
 
   identify(rudderElement) {

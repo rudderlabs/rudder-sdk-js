@@ -51,9 +51,13 @@ class GoogleAds {
     this.v2 = getValueOrDefault(config.v2, true);
     this.allowIdentify = config.allowIdentify ?? false;
     const sanitizedSdkBaseUrl = removeTrailingSlashes(config.sdkBaseUrl);
-    this.hasCustomerSdkBaseUrl = Boolean(sanitizedSdkBaseUrl);
+    this.hasCustomerSdkBaseUrl = Boolean(
+      sanitizedSdkBaseUrl &&
+      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com' &&
+      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com/gtag/js',
+    );
     this.sdkBaseUrlIntegrity =
-      this.hasCustomerSdkBaseUrl && isValidSriValue(config.sdkBaseUrlIntegrity)
+      sanitizedSdkBaseUrl && isValidSriValue(config.sdkBaseUrlIntegrity)
         ? config.sdkBaseUrlIntegrity
         : undefined;
     if (sanitizedSdkBaseUrl && !isValidURL(sanitizedSdkBaseUrl)) {
