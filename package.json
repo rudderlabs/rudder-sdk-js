@@ -88,7 +88,6 @@
     "crypto-js": "4.2.0",
     "deep-object-diff": "1.1.9",
     "get-value": "4.1.0",
-    "is": "3.3.2",
     "join-component": "1.1.0",
     "md5": "2.3.0",
     "ms": "2.1.3",
