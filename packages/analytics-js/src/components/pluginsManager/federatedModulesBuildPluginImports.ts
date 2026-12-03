@@ -10,6 +10,8 @@ const getFederatedModuleImport = (
   pluginName: PluginName,
 ): (() => Promise<ExtensionPlugin>) | undefined => {
   switch (pluginName) {
+    case 'AgentEvidence':
+      return () => import('rudderAnalyticsRemotePlugins/AgentEvidence');
     case 'BeaconQueue':
       return () => import('rudderAnalyticsRemotePlugins/BeaconQueue');
     case 'CustomConsentManager':

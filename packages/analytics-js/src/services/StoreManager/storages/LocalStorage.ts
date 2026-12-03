@@ -1,18 +1,23 @@
-import store from 'storejs';
 import type { ILocalStorageOptions, IStorage } from '@rudderstack/analytics-js-common/types/Store';
 import type { ILogger } from '@rudderstack/analytics-js-common/types/Logger';
 import { mergeDeepRight } from '@rudderstack/analytics-js-common/utilities/object';
-import { isUndefined } from '@rudderstack/analytics-js-common/utilities/checks';
 import { LOCAL_STORAGE } from '@rudderstack/analytics-js-common/constants/storages';
 import type { Nullable } from '@rudderstack/analytics-js-common/types/Nullable';
-import { isStorageAvailable } from '@rudderstack/analytics-js-common/utilities/storage';
+import {
+  getLocalStorageItem,
+  getStorageKeys,
+  isStorageAvailable,
+  setLocalStorageItem,
+} from '@rudderstack/analytics-js-common/utilities/storage';
 import { defaultLogger } from '../../Logger';
 import { getDefaultLocalStorageOptions } from './defaultOptions';
+import { InMemoryStorage } from './InMemoryStorage';
 
-// TODO: can we remove the storejs dependency to save bundle size?
-//  check if the get, set overloads and search methods are used at all
-//  if we do, ensure we provide types to support overloads as per storejs docs
-//  https://www.npmjs.com/package/storejs
+const storage: Storage =
+  typeof window !== 'undefined' && isStorageAvailable(LOCAL_STORAGE)
+    ? window.localStorage
+    : new InMemoryStorage();
+
 /**
  * A storage utility to persist values in localstorage via Storage interface
  */
@@ -35,24 +40,22 @@ class LocalStorage implements IStorage {
     return this.options;
   }
 
-  setItem(key: string, value: any) {
-    store.set(key, value);
-    this.length = store.len();
+  setItem(key: string, value: unknown) {
+    setLocalStorageItem(storage, key, value);
+    this.length = storage.length;
   }
 
-  // eslint-disable-next-line class-methods-use-this
   getItem(key: string): any {
-    const value = store.get(key);
-    return isUndefined(value) ? null : value;
+    return getLocalStorageItem(storage, key);
   }
 
   removeItem(key: string) {
-    store.remove(key);
-    this.length = store.len();
+    storage.removeItem(key);
+    this.length = storage.length;
   }
 
   clear() {
-    store.clear();
+    storage.clear();
     this.length = 0;
   }
 
@@ -61,9 +64,8 @@ class LocalStorage implements IStorage {
     return curKeys[index] ?? null;
   }
 
-  // eslint-disable-next-line class-methods-use-this
   keys(): string[] {
-    return store.keys();
+    return getStorageKeys(storage);
   }
 }
 

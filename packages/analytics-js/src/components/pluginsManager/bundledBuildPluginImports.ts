@@ -1,3 +1,4 @@
+import { AgentEvidence } from '@rudderstack/analytics-js-plugins/agentEvidence';
 import { BeaconQueue } from '@rudderstack/analytics-js-plugins/beaconQueue';
 import { CustomConsentManager } from '@rudderstack/analytics-js-plugins/customConsentManager';
 import { DeviceModeDestinations } from '@rudderstack/analytics-js-plugins/deviceModeDestinations';
@@ -18,6 +19,7 @@ import type { PluginMap } from './types';
  * Map plugin names to direct code imports from plugins package
  */
 const getBundledBuildPluginImports = (): PluginMap => ({
+  AgentEvidence,
   BeaconQueue,
   CustomConsentManager,
   DeviceModeDestinations,
