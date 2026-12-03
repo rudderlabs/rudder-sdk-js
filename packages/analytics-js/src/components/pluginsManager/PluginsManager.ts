@@ -65,7 +65,7 @@ class PluginsManager implements IPluginsManager {
     }
     this.setActivePlugins();
     this.registerLocalPlugins();
-    this.registerRemotePlugins();
+    void this.registerRemotePlugins();
     this.attachEffects();
   }
 
@@ -146,6 +146,12 @@ class PluginsManager implements IPluginsManager {
         configurationStatusStr: 'Storage encryption is enabled',
         activePluginName: state.storage.encryptionPluginName.value,
         supportedPlugins: Object.values(StorageEncryptionVersionsToPluginNameMap),
+      },
+      {
+        configurationStatus: () => state.loadOptions.value.agentEvidence?.enabled === true,
+        configurationStatusStr: 'Agent evidence collection is enabled',
+        supportedPlugins: ['AgentEvidence'] as PluginName[],
+        shouldAddMissingPlugins: true,
       },
       {
         configurationStatus: () => state.storage.migrate.value,
@@ -396,7 +402,7 @@ class PluginsManager implements IPluginsManager {
    * Handle errors
    */
   onError(error: unknown, customMessage?: string, groupingHash?: string | SDKError): void {
-    this.errorHandler.onError({
+    void this.errorHandler.onError({
       error,
       context: PLUGINS_MANAGER,
       customMessage,

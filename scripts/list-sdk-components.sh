@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# A failed `aws s3 ls` must fail the script: versioned listings are write-once, so a
+# listing written without links would never be replaced.
+set -o pipefail
+
 if [ "$#" -ne 7 ]; then
     echo "Error: Incorrect number of arguments"
     echo "Usage: $0 <BUCKET_NAME> <DIRECTORY_PATH> <OUTPUT_HTML_FILE_NAME> <OUTPUT_HTML_DIR_PATH> <COMPONENT_NAME> <ZIP_FILE_NAME> <CDN_URL_HOST>"

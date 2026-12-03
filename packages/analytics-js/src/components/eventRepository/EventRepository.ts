@@ -16,6 +16,7 @@ import {
   DATA_PLANE_QUEUE_EXT_POINT_PREFIX,
   DESTINATIONS_QUEUE_EXT_POINT_PREFIX,
   DMT_EXT_POINT_PREFIX,
+  DATA_PLANE_EVENT_EXT_POINT,
 } from './constants';
 import { getFinalEvent, shouldBufferEventsForPreConsent } from './utils';
 import { safelyInvokeCallback } from '../utilities/callbacks';
@@ -149,6 +150,13 @@ class EventRepository implements IEventRepository {
    */
   enqueue(event: RudderEvent, callback?: ApiCallback): void {
     const dpQEvent = getFinalEvent(event, state);
+    // Plugins may add data-plane-only fields (for example AgentEvidence). Destination events are not affected.
+    this.pluginsManager.invokeMultiple(
+      `${DATA_PLANE_EVENT_EXT_POINT}.enrich`,
+      dpQEvent,
+      state,
+      this.logger,
+    );
     this.pluginsManager.invokeSingle(
       `${DATA_PLANE_QUEUE_EXT_POINT_PREFIX}.enqueue`,
       state,

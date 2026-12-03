@@ -1,3 +1,4 @@
+declare module 'rudderAnalyticsRemotePlugins/AgentEvidence';
 declare module 'rudderAnalyticsRemotePlugins/BeaconQueue';
 declare module 'rudderAnalyticsRemotePlugins/CustomConsentManager';
 declare module 'rudderAnalyticsRemotePlugins/DeviceModeDestinations';

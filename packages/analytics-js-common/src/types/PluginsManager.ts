@@ -12,6 +12,7 @@ export interface IPluginsManager {
 }
 
 export type PluginName =
+  | 'AgentEvidence'
   | 'BeaconQueue'
   | 'CustomConsentManager'
   | 'DeviceModeDestinations'

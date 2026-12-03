@@ -161,6 +161,15 @@ export type SourceConfigurationOverride = {
 };
 
 /**
+ * Opt-in evidence for agent-traffic classification (AgentEvidence plugin, beta).
+ * A content-free summary of click and key timing and a low-entropy environment block,
+ * attached to data-plane events only. The lite builds do not include the plugin.
+ */
+export type AgentEvidenceOptions = {
+  enabled?: boolean; // defaults to false
+};
+
+/**
  * Represents the options parameter in the load API
  */
 export type LoadOptions = {
@@ -183,16 +192,13 @@ export type LoadOptions = {
   setCookieDomain?: string; // defaults to current domain.
   sameSiteCookie?: CookieSameSite; // defaults to Lax.
   /**
-   * @deprecated Integrations version are locked by default. We do not recommend using this option.
+   * @deprecated Ignored. Integrations load from the folder matching the SDK version, unless `destSDKBaseURL` points to a path other than `.../v3/<build>/js-integrations`. Kept only so existing code compiles; it will be removed in the next major version.
    */
-  lockIntegrationsVersion?: boolean; // defaults to true.
+  lockIntegrationsVersion?: boolean;
   /**
-   * @deprecated Plugins version are locked by default. We do not recommend using this option.
-   *
-   * On a `v3` CDN install, false resolves plugins from a directory that is not refreshed every
-   * release, so the chunks can be far older than the core SDK loading them.
+   * @deprecated Ignored. Plugins load from the folder matching the SDK version, unless `pluginsSDKBaseURL` points to a path other than `.../v3/<build>/plugins`. Kept only so existing code compiles; it will be removed in the next major version.
    */
-  lockPluginsVersion?: boolean; // defaults to true.
+  lockPluginsVersion?: boolean;
   polyfillIfRequired?: boolean; // defaults to true. Controls whether the SDK should polyfill unsupported browser API's if they are detected as missing. Legacy build only
   onLoaded?: OnLoadedCallback;
   uaChTrackLevel?: UaChTrackLevel;
@@ -210,6 +216,7 @@ export type LoadOptions = {
   // transport mechanism to be used for sending batched requests
   transportMode?: EventsTransportMode; // Unused for now. This will deprecate the useBeacon and beaconQueueOptions
   consentManagement?: ConsentManagementOptions;
+  agentEvidence?: AgentEvidenceOptions;
   sameDomainCookiesOnly?: boolean;
   externalAnonymousIdCookieName?: string;
   useServerSideCookies?: boolean;

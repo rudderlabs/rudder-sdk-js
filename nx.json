@@ -4,6 +4,7 @@
     "libsDir": "packages"
   },
   "defaultBase": "main",
+  "parallel": 3,
   "release": {
     "projects": ["*"],
     "projectsRelationship": "independent",
@@ -114,7 +115,10 @@
       "{projectRoot}/jest.config.mjs",
       "{workspaceRoot}/jest/**/*",
       "{workspaceRoot}/jest.preset.js",
-      "{projectRoot}/tsconfig.spec.json"
+      "{projectRoot}/tsconfig.spec.json",
+      {
+        "env": "CI"
+      }
     ]
   },
   "tui": {

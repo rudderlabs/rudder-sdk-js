@@ -35,6 +35,7 @@ const moduleType = process.env.MODULE_TYPE || 'cdn';
 const isNpmPackageBuild = moduleType === 'npm';
 const isCDNPackageBuild = moduleType === 'cdn';
 const pluginsMap = {
+  './AgentEvidence': './src/agentEvidence/index.ts',
   './BeaconQueue': './src/beaconQueue/index.ts',
   './CustomConsentManager': './src/customConsentManager/index.ts',
   './DeviceModeDestinations': './src/deviceModeDestinations/index.ts',
@@ -130,6 +131,7 @@ export function getDefaultConfig(distName) {
         }),
       process.env.UGLIFY === 'true' &&
         terser({
+          maxWorkers: 4,
           safari10: isLegacyBuild,
           ecma: isLegacyBuild ? 2015 : 2017,
           format: {

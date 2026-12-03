@@ -16,3 +16,12 @@
 ## INT-7435 — Resolve OpenAI Ads Hashing Config at Integration Boundary
 
 - Resolve the default-on `isHashRequired` setting once in the OpenAI Ads browser integration (for example, `this.isHashRequired = this.config.isHashRequired ?? true`) and pass the resulting boolean explicitly to `buildUserData`; keep `buildUserData` and `hashUserValue` parameters required rather than adding duplicate helper-level defaults that can drift (`packages/analytics-js-integrations/src/integrations/OpenAIAds/browser.js`, `packages/analytics-js-integrations/src/integrations/OpenAIAds/utils.js`).
+
+## INT-7311 — Sentry Uses One SDK Version
+
+- Use one Sentry version for all Rudder build targets. The current selection is 7.120.4 ES5 so the same vendor artifacts can run in the legacy build.
+
+## SDK-7262 — Keep Credential Removal Focused
+
+- Keep npm credential-removal PRs focused on release and rollback paths. Make Dependabot configuration and unrelated CI runner migrations separate changes. Put detailed operator procedures in the shared JS SDK release runbook; do not link to that internal runbook from this public repository's contributor documentation.
+- Preserve the intentional `.github/dependabot.yml` policy established in PR #3325 (SDK-5569) during npm-token removal. A generic CI repository-check finding is not authorization to change that policy; take proposed Dependabot changes to the SDK team separately.

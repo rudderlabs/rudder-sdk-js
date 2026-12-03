@@ -1,3 +1,4 @@
+export { default as AgentEvidence } from './agentEvidence';
 export { default as BeaconQueue } from './beaconQueue';
 export { default as CustomConsentManager } from './customConsentManager';
 export { default as DeviceModeDestinations } from './deviceModeDestinations';

@@ -81,7 +81,6 @@ describe('Store', () => {
       });
     });
 
-    // TODO: fix, caused by Difference is the storejs and retry-queue localstorage implementation
     it('should return null if value is not valid json', () => {
       engine.setItem('name.id.queue', '[{]}');
       expect(store.get(QueueStatuses.QUEUE)).toBeNull();
@@ -166,7 +165,7 @@ describe('Store', () => {
       const errorHandlerSpy = jest.spyOn(defaultErrorHandler, 'onError').mockImplementation();
       const queueKey = `name.id.${QueueStatuses.QUEUE}`;
 
-      // storejs deserializes on every read, so a reference compare would never match this array.
+      // Each read returns a new array, so comparing references cannot detect identical values.
       engine.setItem(queueKey, '[{}]');
 
       expect(store.get(QueueStatuses.QUEUE)).toBeNull();
