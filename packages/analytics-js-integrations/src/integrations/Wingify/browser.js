@@ -3,7 +3,7 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable class-methods-use-this */
 /* eslint-disable camelcase */
-import { NAME, DISPLAY_NAME } from './constants';
+import { NAME, DISPLAY_NAME, DEFAULT_CONFIG } from './constants';
 import Logger from '../../utils/logger';
 import { getDestinationOptions, sanitizeName, sanitizeAttributes } from './utils';
 import { loadNativeSdk } from './nativeSdkLoader';
@@ -16,13 +16,15 @@ class Wingify {
       logger.setLogLevel(analytics.logLevel);
     }
     this.analytics = analytics;
-    this.accountId = config.accountId;
-    this.settingsTolerance = config.settingsTolerance;
-    this.isSPA = config.isSPA;
-    this.libraryTolerance = config.libraryTolerance;
-    this.useExistingJquery = config.useExistingJquery;
-    this.sendExperimentTrack = config.sendExperimentTrack;
-    this.sendExperimentIdentify = config.sendExperimentIdentify;
+    const destinationConfig = { ...DEFAULT_CONFIG, ...config };
+    this.config = destinationConfig;
+    this.accountId = destinationConfig.accountId;
+    this.settingsTolerance = destinationConfig.settingsTolerance;
+    this.isSPA = destinationConfig.isSPA;
+    this.libraryTolerance = destinationConfig.libraryTolerance;
+    this.loadSmartCode = destinationConfig.loadSmartCode !== false;
+    this.sendExperimentTrack = destinationConfig.sendExperimentTrack;
+    this.sendExperimentIdentify = destinationConfig.sendExperimentIdentify;
     this.name = NAME;
     ({
       shouldApplyDeviceModeTransformation: this.shouldApplyDeviceModeTransformation,
@@ -31,14 +33,25 @@ class Wingify {
     } = destinationInfo ?? {});
   }
 
+  shouldLoadSmartCode() {
+    if (!this.loadSmartCode || this.analytics?.loadIntegration === false) {
+      return false;
+    }
+
+    const options = getDestinationOptions(this.analytics?.loadOnlyIntegrations);
+    // { All: true } has no Wingify key. { Wingify: true } is a boolean.
+    if (options == null || typeof options !== 'object') {
+      return options !== false;
+    }
+
+    return options.loadIntegration !== false;
+  }
+
   init() {
-    const wingifyIntgConfig = getDestinationOptions(this.analytics.loadOnlyIntegrations);
-    if (wingifyIntgConfig?.loadIntegration) {
-      const account_id = this.accountId;
-      const settings_tolerance = this.settingsTolerance;
-      loadNativeSdk(account_id, settings_tolerance);
+    if (this.shouldLoadSmartCode()) {
+      loadNativeSdk(this.accountId, this.settingsTolerance);
     } else {
-      logger.info('loadIntegration flag is disabled');
+      logger.info('SmartCode loading is disabled');
     }
 
     window.Wingify = window.Wingify || [];
@@ -60,11 +73,16 @@ class Wingify {
   }
 
   isLoaded() {
-    return !!window._wingify_code;
+    return this.isReady();
   }
 
   isReady() {
-    return this.isLoaded();
+    // Export-only mode still accepts events. They wait on window.Wingify
+    // until the customer's own SmartCode drains the queue.
+    if (!this.shouldLoadSmartCode()) {
+      return true;
+    }
+    return !!window._wingify_code;
   }
 
   experimentViewed() {
@@ -129,12 +147,6 @@ class Wingify {
     }
     const properties = rudderElement.message?.properties || {};
     window.Wingify = window.Wingify || [];
-    if (eventName === 'Order Completed') {
-      const total = rudderElement.message.properties
-        ? rudderElement.message.properties.total || rudderElement.message.properties.revenue
-        : 0;
-      window.Wingify.push(['track.revenueConversion', total]);
-    }
     const sanitizedEventName = sanitizeName(eventName);
     logger.debug(`[WINGIFY] eventName: ${sanitizedEventName}`);
     window.Wingify.event(sanitizedEventName, properties, {

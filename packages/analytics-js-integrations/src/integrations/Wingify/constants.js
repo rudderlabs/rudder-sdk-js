@@ -8,4 +8,15 @@ const CNameMapping = {
   wingify: NAME,
 };
 
-export { NAME, CNameMapping, DISPLAY_NAME, DIR_NAME };
+// Applied before the saved destination config. A new destination therefore
+// stores and receives loadSmartCode as true until the customer turns it off.
+const DEFAULT_CONFIG = {
+  loadSmartCode: true,
+  settingsTolerance: 2000,
+  libraryTolerance: 2500,
+  isSPA: false,
+  sendExperimentTrack: false,
+  sendExperimentIdentify: false,
+};
+
+export { NAME, CNameMapping, DISPLAY_NAME, DIR_NAME, DEFAULT_CONFIG };

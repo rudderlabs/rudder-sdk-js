@@ -12,7 +12,6 @@ const mockWingify = new Wingify(
     settingsTolerance: 2000,
     libraryTolerance: 2500,
     isSPA: 1,
-    useExistingJquery: false,
     sendExperimentTrack: false,
     sendExperimentIdentify: false,
   },
@@ -45,7 +44,6 @@ describe('Wingify init tests', () => {
         settingsTolerance: 2000,
         libraryTolerance: 2500,
         isSPA: 1,
-        useExistingJquery: false,
         sendExperimentTrack: false,
         sendExperimentIdentify: false,
       },
@@ -65,6 +63,82 @@ describe('Wingify init tests', () => {
       node => node.tagName === 'SCRIPT' && node.src === 'https://edge.wingify.net/tag/654331.js',
     );
     expect(script).toBeDefined();
+
+    appendChildSpy.mockRestore();
+    delete window._wingify_code;
+  });
+
+  test('loads SmartCode for the default All integrations option', () => {
+    const appendedNodes = [];
+    const appendChildSpy = jest.spyOn(document.head, 'appendChild').mockImplementation(node => {
+      appendedNodes.push(node);
+      return node;
+    });
+    delete window._wingify_code;
+
+    const wingify = new Wingify(
+      { accountId: '654331', settingsTolerance: 2000 },
+      { loglevel: 'debug', loadOnlyIntegrations: { All: true }, loadIntegration: true },
+      destinationInfo,
+    );
+    wingify.init();
+
+    expect(wingify.config.loadSmartCode).toBe(true);
+    expect(wingify.isReady()).toBe(true);
+    expect(
+      appendedNodes.some(
+        node => node.tagName === 'SCRIPT' && node.src === 'https://edge.wingify.net/tag/654331.js',
+      ),
+    ).toBe(true);
+
+    appendChildSpy.mockRestore();
+    delete window._wingify_code;
+  });
+
+  test('does not load SmartCode when the destination option is off, and still exports events', () => {
+    const appendChildSpy = jest.spyOn(document.head, 'appendChild');
+    delete window.Wingify;
+    delete window._wingify_code;
+
+    const wingify = new Wingify(
+      { accountId: '654331', settingsTolerance: 2000, loadSmartCode: false },
+      { loglevel: 'debug', loadOnlyIntegrations: { All: true }, loadIntegration: true },
+      destinationInfo,
+    );
+    wingify.init();
+
+    expect(appendChildSpy).not.toHaveBeenCalled();
+    expect(wingify.isReady()).toBe(true);
+    wingify.track({
+      message: { event: 'Order Completed', properties: { total: 0, revenue: 10 } },
+    });
+    expect(window.Wingify.event).toBeDefined();
+    const queued = window.Wingify.filter(entry => entry[0] === 'event');
+    expect(queued).toEqual([
+      ['event', 'rudder.Order Completed', { total: 0, revenue: 10 }, { source: 'rudderstack', ogName: 'Order Completed' }],
+    ]);
+    expect(window.Wingify.some(entry => entry[0] === 'track.revenueConversion')).toBe(false);
+
+    appendChildSpy.mockRestore();
+  });
+
+  test('a global loadIntegration false skips SmartCode even when the destination asks to load it', () => {
+    const appendChildSpy = jest.spyOn(document.head, 'appendChild');
+    delete window._wingify_code;
+
+    const wingify = new Wingify(
+      { accountId: '654331', settingsTolerance: 2000, loadSmartCode: true },
+      {
+        loglevel: 'debug',
+        loadIntegration: false,
+        loadOnlyIntegrations: { Wingify: { loadIntegration: true } },
+      },
+      destinationInfo,
+    );
+    wingify.init();
+
+    expect(appendChildSpy).not.toHaveBeenCalled();
+    expect(wingify.isReady()).toBe(true);
 
     appendChildSpy.mockRestore();
   });
@@ -219,7 +293,6 @@ describe('Wingify experiment callback', () => {
     settingsTolerance: 2000,
     libraryTolerance: 2500,
     isSPA: 1,
-    useExistingJquery: false,
     sendExperimentTrack: true,
     sendExperimentIdentify: false,
   };
