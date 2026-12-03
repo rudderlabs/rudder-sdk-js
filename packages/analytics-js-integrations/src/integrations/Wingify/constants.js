@@ -8,8 +8,9 @@ const CNameMapping = {
   wingify: NAME,
 };
 
-// Applied before the saved destination config. A new destination therefore
-// stores and receives loadSmartCode as true until the customer turns it off.
+// Fallback only when the saved destination config omits loadSmartCode.
+// This object is not written to the destination. The stored default is
+// loadSmartCode: true in rudder-integrations-config.
 const DEFAULT_CONFIG = {
   loadSmartCode: true,
   settingsTolerance: 2000,
