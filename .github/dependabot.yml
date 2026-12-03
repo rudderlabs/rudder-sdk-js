@@ -194,7 +194,7 @@ updates:
         update-types:
           - version-update:semver-major
 
-  # React (create-react-app) sample apps
+  # React (Vite) sample apps: js, ts and hooks
   - package-ecosystem: "npm"
     cooldown:
       default-days: 7
