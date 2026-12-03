@@ -2,6 +2,13 @@
 
 This file was generated using [@jscutlery/semver](https://github.com/jscutlery/semver).
 
+## [3.7.12](https://github.com/rudderlabs/rudder-sdk-js/compare/@rudderstack/analytics-js-sanity-suite@3.7.11...@rudderstack/analytics-js-sanity-suite@3.7.12) (2026-12-03)
+
+### Dependency Updates
+
+* `@rudderstack/analytics-js` updated to version `3.36.1`
+* `rudder-sdk-js` updated to version `2.53.5`
+
 ## [3.7.11](https://github.com/rudderlabs/rudder-sdk-js/compare/@rudderstack/analytics-js-sanity-suite@3.7.10...@rudderstack/analytics-js-sanity-suite@3.7.11) (2026-11-10)
 
 ### Dependency Updates
