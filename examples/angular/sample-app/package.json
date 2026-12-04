@@ -45,6 +45,8 @@
     "user-agent-data-types": "^0.4.3"
   },
   "overrides": {
+    "http-proxy-middleware": "4.2.2",
+    "terser": "5.51.4",
     "vite": "8.3.5"
   }
 }
