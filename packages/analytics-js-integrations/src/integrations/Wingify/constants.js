@@ -14,10 +14,6 @@ const CNameMapping = {
 const DEFAULT_CONFIG = {
   loadSmartCode: true,
   settingsTolerance: 2000,
-  libraryTolerance: 2500,
-  isSPA: false,
-  sendExperimentTrack: false,
-  sendExperimentIdentify: false,
 };
 
 export { NAME, CNameMapping, DISPLAY_NAME, DIR_NAME, DEFAULT_CONFIG };

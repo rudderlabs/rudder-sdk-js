@@ -20,11 +20,7 @@ class Wingify {
     this.config = destinationConfig;
     this.accountId = destinationConfig.accountId;
     this.settingsTolerance = destinationConfig.settingsTolerance;
-    this.isSPA = destinationConfig.isSPA;
-    this.libraryTolerance = destinationConfig.libraryTolerance;
     this.loadSmartCode = destinationConfig.loadSmartCode !== false;
-    this.sendExperimentTrack = destinationConfig.sendExperimentTrack;
-    this.sendExperimentIdentify = destinationConfig.sendExperimentIdentify;
     this.name = NAME;
     ({
       shouldApplyDeviceModeTransformation: this.shouldApplyDeviceModeTransformation,
@@ -66,10 +62,6 @@ class Wingify {
       function (...args) {
         window.Wingify.push(['visitor', ...args]);
       };
-
-    if (this.sendExperimentTrack || this.sendExperimentIdentify) {
-      this.experimentViewed();
-    }
   }
 
   isLoaded() {
@@ -83,52 +75,6 @@ class Wingify {
       return true;
     }
     return !!window._wingify_code;
-  }
-
-  experimentViewed() {
-    window.Wingify = window.Wingify || [];
-    window.Wingify.push([
-      'onVariationApplied',
-      data => {
-        if (!data) {
-          return;
-        }
-        const expId = data[1];
-        const variationId = data[2];
-        const experiment = window.Wingify?.campaigns?.[expId];
-        const variationName = experiment?.comb_n?.[variationId];
-
-        if (
-          typeof variationName === 'undefined' ||
-          ['VISUAL_AB', 'VISUAL', 'SPLIT_URL', 'SURVEY'].indexOf(experiment?.type) === -1
-        ) {
-          return;
-        }
-
-        logger.info('experiment id:', expId, 'Variation Name:', variationName);
-        try {
-          if (this.sendExperimentTrack) {
-            this.analytics.track('Experiment Viewed', {
-              experimentId: expId,
-              variationName,
-              CampaignName: experiment.name,
-              VariationId: variationId,
-            });
-          }
-        } catch (error) {
-          logger.error('experimentViewed', error);
-        }
-        try {
-          if (this.sendExperimentIdentify) {
-            this.analytics.identify({
-              [`Experiment: ${expId}`]: variationName,
-            });
-          }
-        } catch (error) {
-          logger.error('experimentViewed', error);
-        }
-      },
-    ]);
   }
 
   identify(rudderElement) {

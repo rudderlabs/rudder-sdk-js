@@ -10,10 +10,6 @@ const mockWingify = new Wingify(
   {
     accountId: '654331',
     settingsTolerance: 2000,
-    libraryTolerance: 2500,
-    isSPA: 1,
-    sendExperimentTrack: false,
-    sendExperimentIdentify: false,
   },
   { loglevel: 'debug', loadOnlyIntegrations: { Wingify: { loadIntegration: true } } },
   destinationInfo,
@@ -42,10 +38,6 @@ describe('Wingify init tests', () => {
       {
         accountId: '654331',
         settingsTolerance: 2000,
-        libraryTolerance: 2500,
-        isSPA: 1,
-        sendExperimentTrack: false,
-        sendExperimentIdentify: false,
       },
       { loglevel: 'debug', loadOnlyIntegrations: { Wingify: { loadIntegration: true } } },
       destinationInfo,
@@ -284,104 +276,5 @@ describe('Wingify Track Event validation', () => {
       },
     });
     expect(window.Wingify.event).not.toHaveBeenCalled();
-  });
-});
-
-describe('Wingify experiment callback', () => {
-  const experimentConfig = {
-    accountId: '654331',
-    settingsTolerance: 2000,
-    libraryTolerance: 2500,
-    isSPA: 1,
-    sendExperimentTrack: true,
-    sendExperimentIdentify: false,
-  };
-
-  const createWingify = (analyticsOverrides = {}) =>
-    new Wingify(
-      experimentConfig,
-      {
-        loglevel: 'debug',
-        loadOnlyIntegrations: { Wingify: { loadIntegration: false } },
-        ...analyticsOverrides,
-      },
-      destinationInfo,
-    );
-
-  beforeEach(() => {
-    delete window.Wingify;
-    delete window.WINGIFY;
-  });
-
-  test('sends Experiment Viewed from window.Wingify.campaigns', () => {
-    const track = jest.fn();
-    const wingify = createWingify({ track });
-    wingify.init();
-
-    const callback = window.Wingify.find(entry => entry[0] === 'onVariationApplied')?.[1];
-    expect(typeof callback).toBe('function');
-
-    window.Wingify.campaigns = {
-      12: {
-        name: 'Hero test',
-        type: 'VISUAL_AB',
-        comb_n: { 2: 'Variation 1' },
-      },
-    };
-
-    callback(['vS', 12, 2]);
-
-    expect(track).toHaveBeenCalledWith('Experiment Viewed', {
-      experimentId: 12,
-      variationName: 'Variation 1',
-      CampaignName: 'Hero test',
-      VariationId: 2,
-    });
-  });
-
-  test('does not throw when campaign metadata is missing', () => {
-    const track = jest.fn();
-    const wingify = createWingify({ track });
-    wingify.init();
-
-    const callback = window.Wingify.find(entry => entry[0] === 'onVariationApplied')[1];
-    expect(() => callback(['vS', 99, 1])).not.toThrow();
-    expect(track).not.toHaveBeenCalled();
-  });
-
-  test('registers the callback when only sendExperimentIdentify is enabled', () => {
-    const identify = jest.fn();
-    const wingify = new Wingify(
-      {
-        ...experimentConfig,
-        sendExperimentTrack: false,
-        sendExperimentIdentify: true,
-      },
-      {
-        loglevel: 'debug',
-        loadOnlyIntegrations: { Wingify: { loadIntegration: false } },
-        identify,
-      },
-      destinationInfo,
-    );
-
-    wingify.init();
-
-    const callback = window.Wingify.find(entry => entry[0] === 'onVariationApplied')?.[1];
-    expect(typeof callback).toBe('function');
-
-    window.Wingify.campaigns = {
-      12: {
-        name: 'Hero test',
-        type: 'VISUAL_AB',
-        comb_n: { 2: 'Variation 1' },
-      },
-    };
-
-    callback(['vS', 12, 2]);
-
-    expect(identify).toHaveBeenCalledWith({
-      'Experiment: 12': 'Variation 1',
-    });
   });
 });
