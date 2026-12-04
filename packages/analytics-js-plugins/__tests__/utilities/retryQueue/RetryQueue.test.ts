@@ -734,6 +734,38 @@ describe('Queue', () => {
     );
   });
 
+  it('should preserve items of live queues after clear()', () => {
+    jest.setSystemTime(0);
+    const storeManager = new StoreManager(
+      defaultPluginsManager,
+      defaultStoreManager.errorHandler,
+      defaultLogger,
+    );
+    const foundQueue = storeManager.setStore({
+      name: 'test',
+      id: 'live-id',
+      type: 'localStorage',
+      validKeys: QueueStatuses,
+      errorHandler: storeManager.errorHandler,
+      logger: storeManager.logger,
+    });
+    foundQueue.set(QueueStatuses.QUEUE, [
+      { item: 'live-tab-event', time: 0, attemptNumber: 0, type: 'Single' },
+    ]);
+    const storage = foundQueue.getOriginalEngine();
+    const storageKey = `test.live-id.${QueueStatuses.QUEUE}`;
+    const storedItems = storage.getItem(storageKey);
+    expect(storedItems).not.toBeNull();
+
+    queue = new RetryQueue('test', {}, jest.fn(), storeManager);
+    foundQueue.set(QueueStatuses.ACK, queue.schedule.now());
+    queue.clear();
+
+    jest.advanceTimersByTime(queue.timeouts.reclaimTimer + queue.timeouts.reclaimWait * 2);
+
+    expect(storage.getItem(storageKey)).toEqual(storedItems);
+  });
+
   it('should take over a queued task if a queue is abandoned', () => {
     // a wild queue of interest appears
     const foundQueue = new Store(
