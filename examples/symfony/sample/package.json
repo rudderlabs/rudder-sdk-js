@@ -36,5 +36,8 @@
   "description": "",
   "dependencies": {
     "@rudderstack/analytics-js": "*"
+  },
+  "overrides": {
+    "uuid": "11.1.1"
   }
 }
