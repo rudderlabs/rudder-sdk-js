@@ -246,10 +246,17 @@ jobs:
       contents: read # actions/checkout and re-run actor validation
       id-token: write # npm trusted publishing for dist-tag operations
     steps:
-      - name: Harden the runner (Audit all outbound calls)
+      - name: Harden the runner (Block unlisted outbound calls)
         uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: |
+            github.com:443
+            api.github.com:443
+            *.actions.githubusercontent.com:443
+            registry.npmjs.org:443
+            nodejs.org:443
+            slack.com:443
 
       - name: Checkout main branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
