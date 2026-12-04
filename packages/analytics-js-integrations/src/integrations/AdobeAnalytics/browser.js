@@ -2,6 +2,7 @@
 import { ScriptLoader } from '@rudderstack/analytics-js-legacy-utilities/ScriptLoader';
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import * as utils from './util';
 import * as ecommUtils from './eCommHandle';
 import * as heartbeatUtils from './heartbeatHandle';
@@ -27,6 +28,14 @@ class AdobeAnalytics {
     this.rudderEventsToAdobeEvents = config.rudderEventsToAdobeEvents || [];
     this.proxyNormalUrl = config.proxyNormalUrl;
     this.proxyHeartbeatUrl = config.proxyHeartbeatUrl;
+    this.proxyNormalUrlIntegrity =
+      this.proxyNormalUrl && isValidSriValue(config.proxyNormalUrlIntegrity)
+        ? config.proxyNormalUrlIntegrity
+        : undefined;
+    this.proxyHeartbeatUrlIntegrity =
+      this.proxyHeartbeatUrl && isValidSriValue(config.proxyHeartbeatUrlIntegrity)
+        ? config.proxyHeartbeatUrlIntegrity
+        : undefined;
     this.pageName = '';
     this.name = NAME;
     ({
@@ -37,24 +46,27 @@ class AdobeAnalytics {
     utils.setConfig(config);
   }
 
+  getVendorSdkPinSupport() {
+    const url = this.heartbeatTrackingServerUrl ? this.proxyHeartbeatUrl : this.proxyNormalUrl;
+    return url ? 'customer' : 'none';
+  }
+
   init() {
     // check if was already initialised. If yes then use already existing.
     window.s_account = window.s_account || this.reportSuiteIds;
     // update playhead value of a session
     window.rudderHBPlayheads = {};
     // load separately as heartbeat sdk is large and need not be required if this is off.
-    const heartbeatUrl =
-      this.proxyHeartbeatUrl ||
-      'https://cdn.rudderlabs.com/adobe-analytics-js/adobe-analytics-js-heartbeat.js';
-    const normalUrl =
-      this.proxyNormalUrl || 'https://cdn.rudderlabs.com/adobe-analytics-js/adobe-analytics-js.js';
-    if (this.heartbeatTrackingServerUrl) {
-      ScriptLoader('adobe-analytics-heartbeat', heartbeatUrl);
-      this.setIntervalHandler = setInterval(this.initAdobeAnalyticsClient.bind(this), 1000);
-    } else {
-      ScriptLoader('adobe-analytics-heartbeat', normalUrl);
-      this.setIntervalHandler = setInterval(this.initAdobeAnalyticsClient.bind(this), 1000);
-    }
+    const url = this.heartbeatTrackingServerUrl
+      ? this.proxyHeartbeatUrl ||
+        'https://cdn.rudderlabs.com/adobe-analytics-js/adobe-analytics-js-heartbeat.js'
+      : this.proxyNormalUrl ||
+        'https://cdn.rudderlabs.com/adobe-analytics-js/adobe-analytics-js.js';
+    const integrity = this.heartbeatTrackingServerUrl
+      ? this.proxyHeartbeatUrlIntegrity
+      : this.proxyNormalUrlIntegrity;
+    ScriptLoader('adobe-analytics-heartbeat', url, { integrity });
+    this.setIntervalHandler = setInterval(this.initAdobeAnalyticsClient.bind(this), 1000);
   }
 
   initAdobeAnalyticsClient() {

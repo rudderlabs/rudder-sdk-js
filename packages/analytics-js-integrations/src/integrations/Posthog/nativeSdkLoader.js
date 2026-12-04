@@ -1,6 +1,6 @@
 import { LOAD_ORIGIN } from '@rudderstack/analytics-js-legacy-utilities/constants';
 
-function loadNativeSdk() {
+function loadNativeSdk(integrity) {
   !(function (t, e) {
     var o, n, p, r;
     e.__SV ||
@@ -17,8 +17,12 @@ function loadNativeSdk() {
         ((p = t.createElement('script')).type = 'text/javascript'),
           (p.async = !0),
           p.setAttribute('data-loader', LOAD_ORIGIN),
-          (p.src = s.api_host + '/static/array.js'),
-          (r = t.getElementsByTagName('script')[0]).parentNode.insertBefore(p, r);
+          (p.src = s.api_host + '/static/array.js');
+        if (integrity) {
+          p.integrity = integrity;
+          p.crossOrigin = 'anonymous';
+        }
+        (r = t.getElementsByTagName('script')[0]).parentNode.insertBefore(p, r);
         var u = e;
         for (
           void 0 !== a ? (u = e[a] = []) : (a = 'posthog'),

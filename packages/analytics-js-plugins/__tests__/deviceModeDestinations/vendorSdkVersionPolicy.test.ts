@@ -111,6 +111,27 @@ test.each<VendorSdkPinSupport>(['full', 'no-script', 'customer'])(
   },
 );
 
+test.each([undefined, 'sha384-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'])(
+  'strict initializes customer URL with integrity %s',
+  async integrity => {
+    state.nativeDestinations.configuredDestinations.value = [
+      {
+        ...makeDestination(),
+        config: {
+          ...makeDestination().config,
+          serverUrl: 'https://customer.example',
+          serverUrlIntegrity: integrity,
+        },
+      },
+    ];
+    getVendorSdkPinSupport = jest.fn().mockReturnValue('customer');
+    activateAndLoad();
+    await Promise.resolve();
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(state.nativeDestinations.initializedDestinations.value).toHaveLength(1);
+  },
+);
+
 test('strict initializes custom integrations without support', async () => {
   state.nativeDestinations.configuredDestinations.value = [
     {

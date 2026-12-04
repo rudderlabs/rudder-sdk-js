@@ -4,6 +4,7 @@ import { ScriptLoader } from '@rudderstack/analytics-js-legacy-utilities/ScriptL
 import { NAME, DISPLAY_NAME } from './constants';
 import { Cookie } from '@rudderstack/analytics-js-legacy-utilities/storage/cookie';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import { eventsConfig } from './config';
 import {
   constructPayload,
@@ -39,9 +40,17 @@ export default class GA4 {
     this.piiPropertiesToIgnore = config.piiPropertiesToIgnore || [];
     this.extendPageViewParams = config.extendPageViewParams || false;
     this.overrideClientAndSessionId = config.overrideClientAndSessionId || false;
-    this.hasCustomerSdkBaseUrl = Boolean(removeTrailingSlashes(config.sdkBaseUrl));
-    this.sdkBaseUrl =
-      removeTrailingSlashes(config.sdkBaseUrl) || 'https://www.googletagmanager.com';
+    const sanitizedSdkBaseUrl = removeTrailingSlashes(config.sdkBaseUrl);
+    this.hasCustomerSdkBaseUrl = Boolean(
+      sanitizedSdkBaseUrl &&
+      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com' &&
+      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com/gtag/js',
+    );
+    this.sdkBaseUrlIntegrity =
+      sanitizedSdkBaseUrl && isValidSriValue(config.sdkBaseUrlIntegrity)
+        ? config.sdkBaseUrlIntegrity
+        : undefined;
+    this.sdkBaseUrl = sanitizedSdkBaseUrl || 'https://www.googletagmanager.com';
     this.serverContainerUrl = config.serverContainerUrl || null;
     this.isExtendedGa4_V2 = config.isExtendedGa4_V2 || false;
     ({
@@ -139,7 +148,9 @@ export default class GA4 {
       this.sessionNumber = sessionNumber;
     });
 
-    ScriptLoader('google-analytics 4', `${sdkBaseUrl}/gtag/js?id=${measurementId}`);
+    ScriptLoader('google-analytics 4', `${sdkBaseUrl}/gtag/js?id=${measurementId}`, {
+      integrity: this.sdkBaseUrlIntegrity,
+    });
   }
 
   getVendorSdkPinSupport() {
