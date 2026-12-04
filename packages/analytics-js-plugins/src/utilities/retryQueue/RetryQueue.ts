@@ -845,6 +845,52 @@ class RetryQueue implements IQueue<QueueItemData> {
     }, backoff);
   }
 
+  findOtherQueues(name: string): IStore[] {
+    const res: IStore[] = [];
+    const storageEngine = this.store.getOriginalEngine();
+    let storageKeys = [];
+    // 'keys' API is not supported by all the core SDK versions
+    // Hence, we need this backward compatibility check
+    if (isFunction(storageEngine.keys)) {
+      storageKeys = storageEngine.keys();
+    } else {
+      for (let i = 0; i < storageEngine.length; i++) {
+        const key = storageEngine.key(i);
+        if (key) {
+          storageKeys.push(key);
+        }
+      }
+    }
+
+    storageKeys.forEach((k: string) => {
+      const keyParts: string[] = k ? k.split('.') : [];
+
+      if (
+        keyParts.length >= 3 &&
+        keyParts[0] === name &&
+        keyParts[1] !== this.id &&
+        keyParts[2] === QueueStatuses.ACK
+      ) {
+        res.push(
+          this.storeManager.setStore({
+            id: keyParts[1] as string,
+            name,
+            validKeys: QueueStatuses,
+            type: LOCAL_STORAGE,
+            // This store stands in for another queue's entries. If its storage is
+            // full it must keep them where they are: moving them to memory drops
+            // the durable copy, and an abandoned handshake then loses them for good.
+            noSwapOnQuota: true,
+            errorHandler: this.storeManager.errorHandler,
+            logger: this.storeManager.logger,
+          }),
+        );
+      }
+    });
+
+    return res;
+  }
+
   checkReclaim() {
     const createReclaimStartTask = (store: IStore) => () => {
       if (store.get(QueueStatuses.RECLAIM_END) !== this.id) {
@@ -880,53 +926,7 @@ class RetryQueue implements IQueue<QueueItemData> {
         ScheduleModes.ABANDON,
       );
     };
-    const findOtherQueues = (name: string): IStore[] => {
-      const res: IStore[] = [];
-      const storageEngine = this.store.getOriginalEngine();
-      let storageKeys = [];
-      // 'keys' API is not supported by all the core SDK versions
-      // Hence, we need this backward compatibility check
-      if (isFunction(storageEngine.keys)) {
-        storageKeys = storageEngine.keys();
-      } else {
-        for (let i = 0; i < storageEngine.length; i++) {
-          const key = storageEngine.key(i);
-          if (key) {
-            storageKeys.push(key);
-          }
-        }
-      }
-
-      storageKeys.forEach((k: string) => {
-        const keyParts: string[] = k ? k.split('.') : [];
-
-        if (
-          keyParts.length >= 3 &&
-          keyParts[0] === name &&
-          keyParts[1] !== this.id &&
-          keyParts[2] === QueueStatuses.ACK
-        ) {
-          res.push(
-            this.storeManager.setStore({
-              id: keyParts[1] as string,
-              name,
-              validKeys: QueueStatuses,
-              type: LOCAL_STORAGE,
-              // This store stands in for another queue's entries. If its storage is
-              // full it must keep them where they are: moving them to memory drops
-              // the durable copy, and an abandoned handshake then loses them for good.
-              noSwapOnQuota: true,
-              errorHandler: this.storeManager.errorHandler,
-              logger: this.storeManager.logger,
-            }),
-          );
-        }
-      });
-
-      return res;
-    };
-
-    findOtherQueues(this.name).forEach(store => {
+    this.findOtherQueues(this.name).forEach(store => {
       if (this.schedule.now() - store.get(QueueStatuses.ACK) < this.timeouts.reclaimTimeout) {
         return;
       }
@@ -940,6 +940,14 @@ class RetryQueue implements IQueue<QueueItemData> {
   clear() {
     this.schedule.cancelAll();
     this.setDefaultQueueEntries();
+
+    this.findOtherQueues(this.name).forEach(store => {
+      if (this.schedule.now() - store.get(QueueStatuses.ACK) < this.timeouts.reclaimTimeout) {
+        return;
+      }
+
+      this.clearQueueEntries(store, 1);
+    });
   }
 }
 
