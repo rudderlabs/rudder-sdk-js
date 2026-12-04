@@ -693,6 +693,20 @@ describe('Queue', () => {
     expect(storedQueue[0].item).toEqual(104);
   });
 
+  it('should find other queues without keys()', () => {
+    const storageKey = `test.other.${QueueStatuses.ACK}`;
+    window.localStorage.setItem(storageKey, '0');
+    const spy = jest
+      .spyOn(queue.store, 'getOriginalEngine')
+      .mockReturnValue(window.localStorage as any);
+    try {
+      expect(queue.findOtherQueues('test').map(store => store.id)).toEqual(['other']);
+    } finally {
+      spy.mockRestore();
+      window.localStorage.removeItem(storageKey);
+    }
+  });
+
   it('should not reclaim items of abandoned queues after clear()', () => {
     jest.setSystemTime(0);
     const storeManager = new StoreManager(
