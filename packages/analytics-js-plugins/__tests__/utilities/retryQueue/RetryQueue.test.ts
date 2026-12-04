@@ -5,6 +5,7 @@ import { defaultLocalStorage } from '@rudderstack/analytics-js-common/__mocks__/
 import { Store } from '@rudderstack/analytics-js-common/__mocks__/Store';
 import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger';
 import { defaultPluginsManager } from '@rudderstack/analytics-js-common/__mocks__/PluginsManager';
+import { StoreManager } from '@rudderstack/analytics-js/services/StoreManager/StoreManager';
 import { Schedule } from '../../../src/utilities/retryQueue/Schedule';
 import { RetryQueue } from '../../../src/utilities/retryQueue/RetryQueue';
 import { DEFAULT_BACKOFF_JITTER } from '../../../src/utilities/retryQueue/constants';
@@ -690,6 +691,47 @@ describe('Queue', () => {
     const storedQueue = queue.store.get(QueueStatuses.QUEUE);
     expect(storedQueue.length).toEqual(1);
     expect(storedQueue[0].item).toEqual(104);
+  });
+
+  it('should not reclaim items of abandoned queues after clear()', () => {
+    jest.setSystemTime(0);
+    const storeManager = new StoreManager(
+      defaultPluginsManager,
+      defaultStoreManager.errorHandler,
+      defaultLogger,
+    );
+    const foundQueue = storeManager.setStore({
+      name: 'test',
+      id: 'abandoned-id',
+      type: 'localStorage',
+      validKeys: QueueStatuses,
+      errorHandler: storeManager.errorHandler,
+      logger: storeManager.logger,
+    });
+    const seededItem = 'pre-consent-event';
+    foundQueue.set(QueueStatuses.ACK, 0);
+    foundQueue.set(QueueStatuses.QUEUE, [
+      { item: seededItem, time: 0, attemptNumber: 0, type: 'Single' },
+    ]);
+
+    jest.advanceTimersByTime(queue.timeouts.reclaimTimeout);
+
+    queue = new RetryQueue(
+      'test',
+      {},
+      jest.fn().mockImplementation((item, done) => done()),
+      storeManager,
+    );
+    queue.clear();
+    queue.start();
+
+    jest.advanceTimersByTime(queue.timeouts.reclaimTimer + queue.timeouts.reclaimWait * 2);
+
+    expect(queue.processQueueCb).not.toHaveBeenCalledWith(
+      seededItem,
+      expect.any(Function),
+      expect.any(Object),
+    );
   });
 
   it('should take over a queued task if a queue is abandoned', () => {
