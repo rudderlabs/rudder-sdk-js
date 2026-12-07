@@ -15,11 +15,11 @@ jest.mock('../../../src/components/pluginsManager/pluginsInventory', () => ({
 const fetchFailure = (url: string) =>
   new TypeError(`Failed to fetch dynamically imported module: ${url}`);
 
-const REMOTE_ENTRY = 'https://cdn.rudderlabs.com/3.34.1/modern/plugins/rsa-plugins.js';
+const REMOTE_ENTRY =
+  'https://cdn.rudderlabs.com/3.34.1/modern/plugins/rsa-plugins-remote-XhrQueue.min.js';
 
-// Module federation resolves each import through several awaits, so sibling
-// rejections do not all land in the same microtask round. Reproduce that depth,
-// otherwise a one-hop Promise.reject makes the ordering look far more forgiving
+// Sibling rejections do not all land in the same microtask round. Reproduce
+// that depth, otherwise a one-hop Promise.reject makes the ordering look far more forgiving
 // than it is in a browser.
 const rejectAfterHops = (hops: number, err: Error) => {
   let p: Promise<unknown> = Promise.resolve();
@@ -53,7 +53,7 @@ describe('PluginsManager - remote plugins', () => {
     pluginsManager.registerRemotePlugins();
     await flush();
 
-    // One remote entry failure fans out to every plugin; it is one incident.
+    // One cause fails every plugin import; it is one incident.
     expect(defaultErrorHandler.onError).toHaveBeenCalledTimes(1);
     expect(state.plugins.failedPlugins.value).toEqual(failing);
   });

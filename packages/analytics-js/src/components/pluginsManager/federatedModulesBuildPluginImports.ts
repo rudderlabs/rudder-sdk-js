@@ -6,11 +6,11 @@ import type { PluginMap } from './types';
 import { pluginNamesList } from './pluginNames';
 
 /**
- * A function that determines the URL of a plugin module in the plugins remote:
+ * A function that determines the URL of a remote plugin module:
  * `<pluginsCDNPath>/rsa-plugins-remote-<Plugin>.min.js`.
  * The plugins CDN path (load option value, e.g. a proxy, or the default CDN path) is set before
  * any remote plugin is requested; the build time base path is only a fallback.
- * @param pluginName Name of the plugin, which is also its expose name in the plugins remote
+ * @param pluginName Name of the plugin
  * @returns The URL of the plugin module
  */
 const getRemotePluginUrl = (pluginName: PluginName): string => {
@@ -21,9 +21,8 @@ const getRemotePluginUrl = (pluginName: PluginName): string => {
 };
 
 /**
- * Get the lazy loaded remote module for a plugin name. The plugins remote shares nothing with
- * the SDK, so each plugin is a plain ES module, loaded with a native dynamic import (left as is
- * by the bundlers of npm consumers too).
+ * Get the lazy loaded remote module for a plugin name. Each plugin is a plain ES module,
+ * loaded with a native dynamic import (left as is by the bundlers of npm consumers too).
  * @param pluginName Name of the plugin
  * @returns A function that imports the plugin module, or `undefined` for an unknown plugin name.
  * The returned promise rejects when the module cannot be fetched or evaluated
@@ -43,7 +42,7 @@ const getFederatedModuleImport = (
 
 /**
  * Map of active plugin names to their dynamic import
- * @param activePluginNames Names of the plugins to load from the plugins remote
+ * @param activePluginNames Names of the plugins to load remotely
  * @returns The lazy imports of the known plugins, keyed by plugin name; unknown names are skipped
  */
 const federatedModulesBuildPluginImports = (
@@ -61,4 +60,4 @@ const federatedModulesBuildPluginImports = (
   return remotePlugins;
 };
 
-export { federatedModulesBuildPluginImports };
+export { federatedModulesBuildPluginImports, getRemotePluginUrl };

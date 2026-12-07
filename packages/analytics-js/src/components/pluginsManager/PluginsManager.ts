@@ -21,7 +21,7 @@ import {
   REMOTE_PLUGIN_LOAD_ERROR,
   UNKNOWN_PLUGINS_WARNING,
 } from '../../constants/logMessages';
-import { REMOTE_PLUGINS_ENTRY_FILE } from '../../constants/urls';
+import { getRemotePluginUrl } from './federatedModulesBuildPluginImports';
 import { setExposedGlobal } from '../utilities/globals';
 import { state } from '../../state';
 import {
@@ -283,9 +283,6 @@ class PluginsManager implements IPluginsManager {
       state.plugins.activePlugins.value as PluginName[],
     );
 
-    const pluginsCDNPath = state.lifecycle.pluginsCDNPath.value as string;
-    const remoteEntryUrl = `${pluginsCDNPath}/${REMOTE_PLUGINS_ENTRY_FILE}`;
-
     const loadFailures: unknown[] = [];
     // Kept separate from state.plugins.failedPlugins, which also collects
     // unknown plugins from setActivePlugins, unavailable local plugins from
@@ -324,9 +321,10 @@ class PluginsManager implements IPluginsManager {
       }),
     )
       .then(() => {
-        // A failed remote entry rejects every plugin import at once, so the
-        // fan-out is one incident and gets one report, raised only after every
-        // import has settled so it names all of them.
+        // Plugins are fetched together, so what fails one import (a blocker, a
+        // CDN outage) usually fails them all. The fan-out is one incident and
+        // gets one report, raised only after every import has settled so it
+        // names all of them.
         //
         // An import that never settles therefore means no report. That is
         // deliberate: a dynamic import has no timeout of its own, and holding a
@@ -339,9 +337,15 @@ class PluginsManager implements IPluginsManager {
         this.onError(
           loadFailures[0],
           `Failed to load plugins: ${failedRemotePlugins.join(', ')}`,
-          // Grouping on the message split one bug across two dozen groups: the
-          // federation runtime names its own local, renamed by the host bundler per build.
-          remoteEntryUrl,
+          // Grouping on the message would split one bug across many groups, as
+          // browsers phrase import failures differently. Group on the URL of the
+          // first failed plugin, in active plugins order, so it does not depend
+          // on which import settled first.
+          getRemotePluginUrl(
+            Object.keys(remotePluginsList).find(pluginName =>
+              failedRemotePlugins.includes(pluginName),
+            ) as PluginName,
+          ),
         );
       })
       .catch(err => {

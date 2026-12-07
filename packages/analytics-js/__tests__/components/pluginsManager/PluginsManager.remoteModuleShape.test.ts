@@ -13,7 +13,7 @@ jest.mock('../../../src/components/pluginsManager/pluginsInventory', () => ({
 }));
 
 const PLUGINS_CDN_PATH = 'https://cdn.rudderlabs.com/v3/modern/plugins';
-const REMOTE_ENTRY_URL = `${PLUGINS_CDN_PATH}/rsa-plugins.js`;
+const XHR_QUEUE_PLUGIN_URL = `${PLUGINS_CDN_PATH}/rsa-plugins-remote-XhrQueue.min.js`;
 
 // registerRemotePlugins is fire-and-forget; let its promises settle.
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -48,7 +48,7 @@ describe('PluginsManager - remote plugin module shape', () => {
   });
 
   // Grouping on the message split one bug across two dozen groups in production.
-  it('should group on the remote entry whatever the host bundler named its local', async () => {
+  it('should group on the plugin URL whatever the error message is', async () => {
     const groupingHashFor = async (rejection: unknown): Promise<unknown> => {
       resetState();
       state.lifecycle.pluginsCDNPath.value = PLUGINS_CDN_PATH;
@@ -75,7 +75,7 @@ describe('PluginsManager - remote plugin module shape', () => {
 
     for (const rejection of rejections) {
       // eslint-disable-next-line no-await-in-loop
-      expect(await groupingHashFor(rejection)).toBe(REMOTE_ENTRY_URL);
+      expect(await groupingHashFor(rejection)).toBe(XHR_QUEUE_PLUGIN_URL);
     }
   });
 
