@@ -65,6 +65,7 @@ describe('getValue', () => {
     expect(getValue(obj, 'nested.deep.key.value')).toBe(42);
     expect(getValue({ 'a.b.c': 1 }, 'a\\.b\\.c')).toBe(1);
     expect(getValue({ a: { 'b.c': 2 }, 'a.b.c': 1 }, 'a.b.c')).toBe(1);
+    expect(getValue({ a: { 'b.': 'dot' } }, 'a.b\\.')).toBe('dot');
   });
 
   it('supports numeric paths, array paths, functions, and Map-like targets', () => {
@@ -80,10 +81,17 @@ describe('getValue', () => {
     const directMapLike = {
       get: key => (key === 'a.b' ? 'direct' : undefined),
     };
+    const arrayKey = ['a', 'b'];
+    const arrayKeyedMapLike = {
+      get: key => (key === arrayKey ? 'array-mapped' : undefined),
+    };
 
     expect(getValue(['first', 'second'], 1)).toBe('second');
     expect(getValue({ a: { b: 'ok' } }, ['a', 'b'])).toBe('ok');
+    expect(getValue({ 'a,b': 'direct', a: { b: 'nested' } }, ['a', 'b'])).toBe('direct');
+    expect(getValue(arrayKeyedMapLike, arrayKey)).toBe('array-mapped');
     expect(getValue({ a: { b: 'ok' } }, [])).toBeUndefined();
+    expect(getValue({ '': 'empty' }, [])).toBe('empty');
     expect(getValue(fn, 'meta.version')).toBe('1.0');
     expect(getValue(mapLike, 'autoCapture.enabled')).toBe(true);
     expect(getValue(directMapLike, 'a.b')).toBe('direct');
@@ -103,15 +111,36 @@ describe('getValue', () => {
     expect(getValue({}, '')).toBeUndefined();
   });
 
-  it('resolves inherited getters and handles trailing backslashes safely', () => {
+  it('blocks __proto__, constructor, and prototype segments while keeping ordinary inherited getters', () => {
     class SampleEvent {
       get stacktrace() {
         return [{ file: 'sdk.js' }];
       }
     }
 
+    const obj = { nested: { value: 1 }, prototype: { leaked: true } };
+    Object.defineProperty(obj, '__proto__', { value: { leaked: true }, enumerable: true });
+    obj.constructor = { prototype: { leaked: true } };
+
     expect(getValue(new SampleEvent(), 'stacktrace.0.file')).toBe('sdk.js');
+    expect(getValue(obj, '__proto__')).toBeUndefined();
+    expect(getValue(obj, 'nested.__proto__')).toBeUndefined();
+    expect(getValue(obj, 'constructor')).toBeUndefined();
+    expect(getValue(obj, 'constructor.prototype')).toBeUndefined();
+    expect(getValue(obj, 'prototype')).toBeUndefined();
+    expect(getValue(obj, 'prototype.leaked')).toBeUndefined();
+    expect(getValue(obj, ['__proto__'])).toBeUndefined();
+    expect(getValue(obj, ['nested', 'constructor'])).toBeUndefined();
+    expect(getValue(obj, ['prototype', 'leaked'])).toBeUndefined();
+  });
+
+  it('matches get-value@4.1.0 trailing-backslash behavior on direct and nested paths', () => {
     expect(getValue({ 'a\\': 'slash' }, 'a\\')).toBe('slash');
     expect(getValue({ a: 1 }, 'b\\')).toBeUndefined();
+    expect(getValue({ properties: { 'code\\': 'custom' } }, 'properties.code\\')).toBeUndefined();
+    expect(getValue({ properties: { 'code.': 'dot' } }, 'properties.code\\')).toBeUndefined();
+    expect(
+      getValue({ properties: { 'code\\': 'custom' } }, ['properties', 'code\\']),
+    ).toBeUndefined();
   });
 });
