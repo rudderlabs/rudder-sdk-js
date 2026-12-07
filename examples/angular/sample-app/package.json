@@ -31,18 +31,14 @@
   },
   "devDependencies": {
     "@angular-devkit/build-angular": "22.2.3",
+    "@angular/build": "22.2.3",
     "@angular/cli": "22.2.3",
     "@angular/compiler-cli": "22.2.3",
-    "@types/jasmine": "7.0.0",
     "dotenv": "18.0.8",
-    "jasmine-core": "7.0.2",
-    "karma": "6.4.4",
-    "karma-chrome-launcher": "3.2.0",
-    "karma-coverage": "2.2.1",
-    "karma-jasmine": "5.1.0",
-    "karma-jasmine-html-reporter": "2.3.0",
+    "jsdom": "31.0.1",
     "typescript": "6.0.3",
-    "user-agent-data-types": "^0.4.3"
+    "user-agent-data-types": "^0.4.3",
+    "vitest": "5.1.1"
   },
   "overrides": {
     "http-proxy-middleware": "4.2.2",
