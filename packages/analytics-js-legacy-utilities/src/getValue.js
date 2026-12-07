@@ -3,15 +3,34 @@ const isValidObject = value =>
 
 const isBlockedKey = key => key === '__proto__' || key === 'constructor' || key === 'prototype';
 
+const resolveSegmentKey = (segments, startIndex) => {
+  let index = startIndex;
+  const rawSegment = segments[index];
+  let key = typeof rawSegment === 'string' ? rawSegment : String(rawSegment);
+
+  while (key && key.slice(-1) === '\\') {
+    index += 1;
+    if (index >= segments.length) {
+      return null;
+    }
+    key = `${key.slice(0, -1)}.${segments[index] || ''}`;
+  }
+
+  return { key, nextIndex: index + 1 };
+};
+
 const hasBlockedSegment = segments => {
   let index = 0;
+
   while (index < segments.length) {
-    const rawSegment = segments[index];
-    const segment = typeof rawSegment === 'string' ? rawSegment : String(rawSegment);
-    if (isBlockedKey(segment)) {
+    const resolved = resolveSegmentKey(segments, index);
+    if (!resolved) {
+      return false;
+    }
+    if (isBlockedKey(resolved.key)) {
       return true;
     }
-    index += 1;
+    index = resolved.nextIndex;
   }
 
   return false;
@@ -82,23 +101,18 @@ const getValue = (target, path) => {
   let index = 0;
 
   while (index < length && isValidObject(current)) {
-    let key = typeof segments[index] === 'string' ? segments[index] : String(segments[index]);
-
-    while (key && key.slice(-1) === '\\') {
-      index += 1;
-      if (index >= length) {
-        return undefined;
-      }
-      key = `${key.slice(0, -1)}.${segments[index] ?? ''}`;
+    const resolved = resolveSegmentKey(segments, index);
+    if (!resolved) {
+      return undefined;
     }
 
-    const value = readProperty(current, key);
+    const value = readProperty(current, resolved.key);
 
     if (value !== undefined) {
       current = value;
-      index += 1;
+      index = resolved.nextIndex;
     } else {
-      const joinedMatch = resolveJoinedSegment(current, key, segments, index + 1);
+      const joinedMatch = resolveJoinedSegment(current, resolved.key, segments, resolved.nextIndex);
       if (!joinedMatch) {
         return undefined;
       }

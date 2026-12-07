@@ -66,6 +66,13 @@ describe('getValue', () => {
     expect(getValue({ 'a.b.c': 1 }, 'a\\.b\\.c')).toBe(1);
     expect(getValue({ a: { 'b.c': 2 }, 'a.b.c': 1 }, 'a.b.c')).toBe(1);
     expect(getValue({ a: { 'b.': 'dot' } }, 'a.b\\.')).toBe('dot');
+    expect(
+      getValue(
+        { properties: { 'product.constructor': 'OEM-123' } },
+        'properties.product\\.constructor',
+      ),
+    ).toBe('OEM-123');
+    expect(getValue({ 'item.': 'empty', 'item.0': 'zero' }, ['item\\', 0])).toBe('empty');
   });
 
   it('supports numeric paths, array paths, functions, and Map-like targets', () => {
@@ -132,6 +139,10 @@ describe('getValue', () => {
     expect(getValue(obj, ['__proto__'])).toBeUndefined();
     expect(getValue(obj, ['nested', 'constructor'])).toBeUndefined();
     expect(getValue(obj, ['prototype', 'leaked'])).toBeUndefined();
+    expect(getValue({ 'a.b': { __proto__: { leaked: true } } }, 'a\\.b.__proto__')).toBeUndefined();
+    expect(
+      getValue({ properties: { product: {} } }, 'properties.product.constructor'),
+    ).toBeUndefined();
   });
 
   it('matches get-value@4.1.0 trailing-backslash behavior on direct and nested paths', () => {
