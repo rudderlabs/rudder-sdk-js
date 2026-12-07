@@ -334,18 +334,20 @@ class PluginsManager implements IPluginsManager {
           return;
         }
 
+        // Grouping on the message would split one bug across many groups, as
+        // browsers phrase import failures differently. Group on the URL of the
+        // first failed plugin, in active plugins order, so it does not depend
+        // on which import settled first.
+        const firstFailedPlugin = Object.keys(remotePluginsList).find(pluginName =>
+          failedRemotePlugins.includes(pluginName),
+        ) as PluginName;
+
         this.onError(
-          loadFailures[0],
+          // Both arrays are filled in the same catch, so their indexes line up
+          // and the error reported is the one of the plugin grouped on.
+          loadFailures[failedRemotePlugins.indexOf(firstFailedPlugin)],
           `Failed to load plugins: ${failedRemotePlugins.join(', ')}`,
-          // Grouping on the message would split one bug across many groups, as
-          // browsers phrase import failures differently. Group on the URL of the
-          // first failed plugin, in active plugins order, so it does not depend
-          // on which import settled first.
-          getRemotePluginUrl(
-            Object.keys(remotePluginsList).find(pluginName =>
-              failedRemotePlugins.includes(pluginName),
-            ) as PluginName,
-          ),
+          getRemotePluginUrl(firstFailedPlugin),
         );
       })
       .catch(err => {
