@@ -1,7 +1,7 @@
 /* eslint-disable no-param-reassign */
 /* eslint-disable no-restricted-syntax */
 /* eslint-disable no-prototype-builtins */
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { DISPLAY_NAME, NAME } from './constants';
 import Logger from '../../utils/logger';
 import { getDefinedTraits, extractCustomFields, isDefinedAndNotNull } from '../../utils/utils';

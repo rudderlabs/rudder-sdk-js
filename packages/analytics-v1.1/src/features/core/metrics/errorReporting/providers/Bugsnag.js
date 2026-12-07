@@ -3,7 +3,7 @@ import { configToIntNames } from '@rudderstack/analytics-js-legacy-utilities/con
 import { ScriptLoader } from '@rudderstack/analytics-js-legacy-utilities/ScriptLoader';
 import { ERROR_REPORTING_SERVICE_GLOBAL_KEY_NAME } from '../../../../../utils/constants';
 import { MAX_WAIT_FOR_INTEGRATION_LOAD } from '@rudderstack/analytics-js-legacy-utilities/constants';
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 
 // Using the Bugsnag integration version to avoid version issues
 const BUGSNAG_CDN_URL = '__RS_BUGSNAG_SDK_URL__';
