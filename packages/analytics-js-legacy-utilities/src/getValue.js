@@ -102,7 +102,7 @@ const getValue = (target, path) => {
 
   while (index < length && isValidObject(current)) {
     const resolved = resolveSegmentKey(segments, index);
-    if (!resolved) {
+    if (!resolved || isBlockedKey(resolved.key)) {
       return undefined;
     }
 

@@ -143,6 +143,11 @@ describe('getValue', () => {
     expect(
       getValue({ properties: { product: {} } }, 'properties.product.constructor'),
     ).toBeUndefined();
+
+    const childGet = jest.fn(() => 'leaked');
+    const fallbackTarget = { 'a.line\\': { get: childGet } };
+    expect(getValue(fallbackTarget, 'a.line\\.constructor')).toBeUndefined();
+    expect(childGet).not.toHaveBeenCalled();
   });
 
   it('matches get-value@4.1.0 trailing-backslash behavior on direct and nested paths', () => {
