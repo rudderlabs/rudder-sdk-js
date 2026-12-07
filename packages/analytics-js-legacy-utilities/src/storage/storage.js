@@ -1,7 +1,7 @@
 /* eslint-disable class-methods-use-this */
 import AES from 'crypto-js/aes';
 import Utf8 from 'crypto-js/enc-utf8';
-import get from 'get-value';
+import { getValue as get } from '../getValue';
 import { logger } from '../logUtil';
 import { Cookie } from './cookie';
 import { Store } from './store';

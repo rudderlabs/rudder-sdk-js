@@ -1,5 +1,5 @@
 /* eslint-disable no-param-reassign */
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { isNotEmpty, removeUndefinedAndNullValues } from '../../utils/commonUtils';
 
 const categoryKey = 'properties.categories';

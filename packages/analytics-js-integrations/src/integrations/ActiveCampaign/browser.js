@@ -1,6 +1,6 @@
 /* eslint-disable class-methods-use-this */
 import { NAME, DISPLAY_NAME } from './constants';
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import Logger from '../../utils/logger';
 import { loadNativeSdk } from './nativeSdkLoader';
 

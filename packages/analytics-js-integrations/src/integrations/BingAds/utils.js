@@ -1,5 +1,5 @@
 import sha256 from 'crypto-js/sha256';
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { isDefinedAndNotNull } from '../../utils/commonUtils';
 
 const EXCLUSION_KEYS = [
