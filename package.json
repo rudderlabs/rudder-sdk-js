@@ -48,7 +48,7 @@
     "prepare": "patch-package",
     "pre-commit": "npx lint-staged",
     "commit-msg": "commitlint --edit",
-    "commit": "git-cz",
+    "commit": "npm run prepare && git-cz",
     "postinstall": "patch-package",
     "build:integrations": "nx run-many --targets=build:browser,build:browser:modern --projects=@rudderstack/analytics-js-integrations",
     "build:v3": "nx run-many -t build --exclude=rudder-sdk-js,@rudderstack/analytics-js-sanity-suite,@rudderstack/analytics-js-integrations",
