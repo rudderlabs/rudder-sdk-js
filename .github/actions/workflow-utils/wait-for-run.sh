@@ -13,6 +13,8 @@ fi
 if [[ ! "$CHECK_INTERVAL" =~ ^[0-9]+$ ]]; then
   echo "::error::invalid check_interval"; exit 1
 fi
+MAX_WAIT_TIME=$((10#$MAX_WAIT_TIME))
+CHECK_INTERVAL=$((10#$CHECK_INTERVAL))
 if [ "$MAX_WAIT_TIME" -le 0 ]; then
   echo "::error::max_wait_time must be greater than 0"; exit 1
 fi
@@ -64,8 +66,12 @@ cleanup_and_cancel() {
 trap 'cleanup_and_cancel' TERM INT
 
 # Keep one overall deadline across token mints and leave ten minutes of token headroom.
-chunk_started_at=$(date +%s)
+chunk_started_at=$((10#$(date +%s)))
 wait_started_at=${WAIT_STARTED_AT:-$chunk_started_at}
+if [[ ! "$wait_started_at" =~ ^[0-9]+$ ]]; then
+  echo "::error::invalid wait_started_at"; exit 1
+fi
+wait_started_at=$((10#$wait_started_at))
 echo "wait_started_at=$wait_started_at" >> "$GITHUB_OUTPUT"
 wait_deadline=$((wait_started_at + MAX_WAIT_TIME))
 chunk_deadline=$wait_deadline
@@ -121,7 +127,7 @@ while [ "$now" -lt "$chunk_deadline" ]; do
   fi
 
   # Stop at the nearer deadline even when the polling interval is longer.
-  now=$(date +%s)
+  now=$((10#$(date +%s)))
   remaining_time=$((chunk_deadline - now))
   if [ "$remaining_time" -gt 0 ]; then
     sleep_time=$CHECK_INTERVAL
@@ -130,7 +136,7 @@ while [ "$now" -lt "$chunk_deadline" ]; do
     fi
     sleep "$sleep_time"
   fi
-  now=$(date +%s)
+  now=$((10#$(date +%s)))
   elapsed_time=$((now - wait_started_at))
 done
 
