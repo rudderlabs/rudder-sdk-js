@@ -23,11 +23,6 @@ if [ "$CHECK_INTERVAL" -gt "$MAX_WAIT_TIME" ]; then
   echo "::error::check_interval must be less than or equal to max_wait_time"; exit 1
 fi
 
-if [ "$CHUNKED_WAIT" = "true" ] && [ "$MAX_WAIT_TIME" -gt 9000 ]; then
-  echo "::error::max_wait_time must not exceed 9000s (three 50-minute wait chunks)"
-  exit 1
-fi
-
 run_id="${RUN_ID:-}"
 run_url="${RUN_URL:-}"
 

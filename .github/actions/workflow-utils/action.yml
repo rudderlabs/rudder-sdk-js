@@ -81,6 +81,8 @@ runs:
         WORKFLOW_NAME: ${{ inputs.workflow_name }}
         WORKFLOW_INPUTS: ${{ inputs.workflow_inputs }}
         CORRELATION_ID_INPUT: ${{ inputs.correlation_id_input }}
+        CHUNKED_WAIT: ${{ inputs.app_id != '' && inputs.app_private_key != '' }}
+        MAX_WAIT_TIME: ${{ inputs.max_wait_time }}
       run: |
         # Validate inputs that flow into API URL paths
         if [[ ! "$TARGET_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
@@ -88,6 +90,11 @@ runs:
         fi
         if [[ ! "$WORKFLOW_FILE" =~ ^[A-Za-z0-9_.-]+\.ya?ml$ ]]; then
           echo "::error::invalid workflow_file format"; exit 1
+        fi
+
+        if [ "$CHUNKED_WAIT" = "true" ] && [ "$MAX_WAIT_TIME" -gt 9000 ]; then
+          echo "::error::max_wait_time must not exceed 9000s (three 50-minute wait chunks)"
+          exit 1
         fi
 
         echo "🚀 Triggering '$WORKFLOW_NAME' workflow..."
