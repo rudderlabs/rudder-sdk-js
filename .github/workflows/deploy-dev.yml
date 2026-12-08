@@ -2,7 +2,6 @@ name: Deploy to Development Environment
 
 # Push avoids secretless fork pull_request merges; the dev role can trust only refs/heads/develop.
 on:
-  workflow_dispatch:
   push:
     branches: ['develop']
 
