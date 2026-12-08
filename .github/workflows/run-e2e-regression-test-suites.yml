@@ -155,6 +155,8 @@ jobs:
         uses: ./.github/actions/workflow-utils
         with:
           github_token: ${{ steps.generate-token.outputs.token }}
+          app_id: ${{ vars.RELEASE_APP_ID }}
+          app_private_key: ${{ secrets.RELEASE_PRIVATE_KEY }}
           target_repo: ${{ env.TARGET_REPO }}
           workflow_file: sdk-team-js-sanity-suite.yaml
           workflow_ref: main
@@ -257,6 +259,8 @@ jobs:
         uses: ./.github/actions/workflow-utils
         with:
           github_token: ${{ steps.generate-token.outputs.token }}
+          app_id: ${{ vars.RELEASE_APP_ID }}
+          app_private_key: ${{ secrets.RELEASE_PRIVATE_KEY }}
           target_repo: ${{ env.TARGET_REPO }}
           workflow_file: sdk-team-js-regression.yaml
           workflow_ref: main

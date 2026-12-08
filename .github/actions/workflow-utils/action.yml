@@ -5,6 +5,12 @@ inputs:
   github_token:
     description: 'GitHub token for API access'
     required: true
+  app_id:
+    description: 'GitHub App ID for refreshing installation tokens during long waits'
+    required: false
+  app_private_key:
+    description: 'GitHub App private key for refreshing installation tokens during long waits'
+    required: false
   target_repo:
     description: 'Target repository (owner/repo) for external workflow'
     required: true
@@ -353,6 +359,8 @@ runs:
 
         echo "run_id=$run_id" >> $GITHUB_OUTPUT
         echo "run_url=$run_url" >> $GITHUB_OUTPUT
+        echo "repository_owner=${TARGET_REPO%/*}" >> "$GITHUB_OUTPUT"
+        echo "repository_name=${TARGET_REPO#*/}" >> "$GITHUB_OUTPUT"
         echo "- **$WORKFLOW_NAME**: [run $run_id]($run_url)" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Wait for workflow completion
@@ -360,6 +368,9 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github_token }}
+        INITIAL_GH_TOKEN: ${{ inputs.github_token }}
+        APP_ID: ${{ inputs.app_id }}
+        APP_PRIVATE_KEY: ${{ inputs.app_private_key }}
         RUN_ID: ${{ steps.trigger_workflow.outputs.run_id }}
         RUN_URL: ${{ steps.trigger_workflow.outputs.run_url }}
         WORKFLOW_NAME: ${{ inputs.workflow_name }}
@@ -430,14 +441,49 @@ runs:
 
         elapsed_time=0
 
+        token_refreshed_at=0
+        revoke_wait_token() {
+          if [ "$GH_TOKEN" != "$INITIAL_GH_TOKEN" ]; then
+            gh api --method DELETE /installation/token >/dev/null 2>&1 || true
+          fi
+        }
+        trap revoke_wait_token EXIT
+
+        refresh_token() {
+          [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ] || return 0
+          local now payload signature jwt installation_id token
+          now=$(date +%s)
+          # Leave ten minutes of headroom for API latency and delayed polling.
+          [ $((now - token_refreshed_at)) -ge 3000 ] || return 0
+          payload=$(jq -nc --arg iss "$APP_ID" --argjson iat "$((now - 60))" \
+            --argjson exp "$((now + 540))" '{iss: $iss, iat: $iat, exp: $exp}' \
+            | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+          jwt="eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.$payload"
+          signature=$(printf '%s' "$jwt" | openssl dgst -sha256 \
+            -sign <(printf '%b' "$APP_PRIVATE_KEY") \
+            | openssl base64 -A | tr '+/' '-_' | tr -d '=') || return 1
+          jwt="$jwt.$signature"
+          # GitHub accepts a JWT only as a Bearer token; gh's default scheme is "token".
+          installation_id=$(gh api -H "Authorization: Bearer $jwt" \
+            "/repos/${TARGET_REPO}/installation" --jq '.id') || return 1
+          token=$(jq -nc --arg repo "${TARGET_REPO#*/}" \
+            '{repositories: [$repo], permissions: {actions: "write"}}' \
+            | gh api -H "Authorization: Bearer $jwt" --method POST \
+              "/app/installations/$installation_id/access_tokens" --input - --jq '.token') || return 1
+          echo "::add-mask::$token"
+          revoke_wait_token
+          GH_TOKEN="$token"
+          token_refreshed_at="$now"
+        }
+
         while [ $elapsed_time -lt $MAX_WAIT_TIME ]; do
           # Get workflow run details. Capture stderr separately so a
           # successful call with stderr noise can not corrupt the JSON.
           run_data_stderr=$(mktemp)
-          if ! run_data=$(gh api \
+          if ! refresh_token 2>"$run_data_stderr" || ! run_data=$(gh api \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            "/repos/${TARGET_REPO}/actions/runs/$run_id" 2>"$run_data_stderr"); then
+            "/repos/${TARGET_REPO}/actions/runs/$run_id" 2>>"$run_data_stderr"); then
             echo "::error::failed to fetch run details for $run_id"
             if [ -s "$run_data_stderr" ]; then
               echo "gh stderr:"
@@ -486,12 +532,23 @@ runs:
         echo "conclusion=timeout" >> $GITHUB_OUTPUT
         exit 1
 
+    - name: Refresh GitHub App token for results
+      id: results_token
+      if: always() && inputs.app_id != '' && inputs.app_private_key != '' && steps.trigger_workflow.outputs.run_id != ''
+      uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      with:
+        app-id: ${{ inputs.app_id }}
+        private-key: ${{ inputs.app_private_key }}
+        owner: ${{ steps.trigger_workflow.outputs.repository_owner }}
+        repositories: ${{ steps.trigger_workflow.outputs.repository_name }}
+        permission-actions: write
+
     - name: Retrieve job outputs from artifact
       id: retrieve_outputs
       if: always() && inputs.outputs_artifact_name != '' && steps.trigger_workflow.outputs.run_id != ''
       shell: bash
       env:
-        GH_TOKEN: ${{ inputs.github_token }}
+        GH_TOKEN: ${{ steps.results_token.outputs.token || inputs.github_token }}
         RUN_ID: ${{ steps.trigger_workflow.outputs.run_id }}
         ARTIFACT_NAME: ${{ inputs.outputs_artifact_name }}
         TARGET_REPO: ${{ inputs.target_repo }}
@@ -635,7 +692,7 @@ runs:
       if: always() && steps.wait_for_workflow.outputs.status == 'completed' && steps.wait_for_workflow.outputs.conclusion != 'success'
       shell: bash
       env:
-        GH_TOKEN: ${{ inputs.github_token }}
+        GH_TOKEN: ${{ steps.results_token.outputs.token || inputs.github_token }}
         RUN_ID: ${{ steps.trigger_workflow.outputs.run_id }}
         RUN_URL: ${{ steps.trigger_workflow.outputs.run_url }}
         TARGET_REPO: ${{ inputs.target_repo }}
@@ -686,7 +743,7 @@ runs:
       if: cancelled()
       shell: bash
       env:
-        GH_TOKEN: ${{ inputs.github_token }}
+        GH_TOKEN: ${{ steps.results_token.outputs.token || inputs.github_token }}
         RUN_ID: ${{ steps.trigger_workflow.outputs.run_id }}
         RUN_URL: ${{ steps.trigger_workflow.outputs.run_url }}
         TARGET_REPO: ${{ inputs.target_repo }}
