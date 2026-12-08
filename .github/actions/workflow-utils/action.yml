@@ -46,11 +46,11 @@ inputs:
 
 outputs:
   status:
-    description: 'Final status of the workflow (completed, timeout, error). "error" is set when a run-detail API call fails.'
-    value: ${{ steps.wait_for_workflow_3.outputs.status || steps.wait_for_workflow_2.outputs.status || steps.wait_for_workflow.outputs.status }}
+    description: 'Final status of the workflow (completed, timeout, error). "error" is set when a wait-token mint or run-detail API call fails.'
+    value: ${{ (steps.wait_token_1.outcome == 'failure' || steps.wait_token_2.outcome == 'failure' || steps.wait_token_3.outcome == 'failure') && 'error' || steps.wait_for_workflow_3.outputs.status || steps.wait_for_workflow_2.outputs.status || steps.wait_for_workflow.outputs.status }}
   conclusion:
-    description: 'Final conclusion (success, failure, cancelled, timeout, error, etc.). "error" is set when a run-detail API call fails.'
-    value: ${{ steps.wait_for_workflow_3.outputs.conclusion || steps.wait_for_workflow_2.outputs.conclusion || steps.wait_for_workflow.outputs.conclusion }}
+    description: 'Final conclusion (success, failure, cancelled, timeout, error, etc.). "error" is set when a wait-token mint or run-detail API call fails.'
+    value: ${{ (steps.wait_token_1.outcome == 'failure' || steps.wait_token_2.outcome == 'failure' || steps.wait_token_3.outcome == 'failure') && 'error' || steps.wait_for_workflow_3.outputs.conclusion || steps.wait_for_workflow_2.outputs.conclusion || steps.wait_for_workflow.outputs.conclusion }}
   run_id:
     description: 'The workflow run ID'
     value: ${{ steps.trigger_workflow.outputs.run_id }}
