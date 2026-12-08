@@ -65,8 +65,8 @@ A generic composite action for triggering external workflows and waiting for the
 | Input             | Description                                 | Required | Default             |
 | ----------------- | ------------------------------------------- | -------- | ------------------- |
 | `github_token`    | GitHub token for API access                 | ✅       | -                   |
-| `app_id`         | GitHub App ID to refresh installation tokens during waits over an hour | ❌ | - |
-| `app_private_key` | GitHub App private key to refresh installation tokens during waits over an hour | ❌ | - |
+| `app_id`         | GitHub App ID to mint a fresh token before each wait chunk | ❌ | - |
+| `app_private_key` | GitHub App private key used by the token action before each wait chunk | ❌ | - |
 | `target_repo`     | Target repository (owner/repo)              | ✅       | -                   |
 | `workflow_file`   | Workflow file to trigger (e.g., deploy.yml) | ✅       | -                   |
 | `workflow_ref`    | Git ref to trigger the workflow on          | ❌       | `main`              |
@@ -75,6 +75,8 @@ A generic composite action for triggering external workflows and waiting for the
 | `max_wait_time`   | Maximum wait time in seconds                | ✅       | -                   |
 | `check_interval`  | Check interval in seconds                   | ✅       | -                   |
 | `correlation_id_input` | Target input that receives a unique id; matched against the run's `run-name` | ❌ | `''` |
+
+With both App credentials, waits use up to three 50-minute chunks (maximum `max_wait_time`: 9000 seconds), each with a fresh installation token. The overall deadline starts with the first chunk. Without both credentials, the action waits once using `github_token`.
 
 ## Outputs
 
