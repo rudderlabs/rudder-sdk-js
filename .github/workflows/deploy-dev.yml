@@ -38,8 +38,13 @@ jobs:
         run: |
           pr=""
           if [ "$EVENT_NAME" = "push" ]; then
-            pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
-              --jq "[.[] | select(.base.ref == \"develop\" and .merged_at != null and .merge_commit_sha == \"$SHA\")][0] // empty") || pr=""
+            # The commit-to-PR link can lag the push, so retry before falling back to the commit.
+            for attempt in 1 2 3 4 5; do
+              pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+                --jq "[.[] | select(.base.ref == \"develop\" and .merged_at != null and .merge_commit_sha == \"$SHA\")][0] // empty") || pr=""
+              [ -n "$pr" ] && break
+              [ "$attempt" -lt 5 ] && sleep 15
+            done
           fi
 
           if [ -n "$pr" ]; then
