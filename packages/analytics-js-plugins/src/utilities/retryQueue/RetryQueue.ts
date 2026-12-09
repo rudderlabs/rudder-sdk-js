@@ -802,7 +802,8 @@ class RetryQueue implements IQueue<QueueItemData> {
           our.queue.push({
             item: el.item,
             attemptNumber: el.attemptNumber + incrementAttemptNumberBy,
-            time: this.schedule.now(),
+            // While buffering, items keep their creation time so that the cap drops the oldest events
+            time: this.preConsent ? el.time : this.schedule.now(),
             id,
             type: el.type ?? type,
             firstAttemptedAt: el.firstAttemptedAt,

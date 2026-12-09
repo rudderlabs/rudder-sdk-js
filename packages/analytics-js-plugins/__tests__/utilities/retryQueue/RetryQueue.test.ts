@@ -2170,6 +2170,34 @@ describe('Queue', () => {
       cappedQueue.stop();
     });
 
+    it('should drop the oldest events, not its own, when moving abandoned pre-consent queues over maxItems', () => {
+      const cappedQueue = new RetryQueue(
+        'test',
+        { maxItems: 2 },
+        jest.fn(),
+        defaultStoreManager,
+        undefined,
+        defaultLogger,
+      );
+      cappedQueue.schedule = schedule;
+      const marked = getOtherQueueStore('marked-id');
+      marked.set(QueueStatuses.PRE_CONSENT_ACK, 0);
+      marked.set(QueueStatuses.QUEUE, [getQueueItem('a', 0), getQueueItem('b', 1)]);
+      jest.advanceTimersByTime(cappedQueue.timeouts.reclaimTimeout);
+
+      cappedQueue.bufferPreConsent();
+      cappedQueue.addItem('own');
+      jest.advanceTimersByTime(
+        cappedQueue.timeouts.reclaimTimer + cappedQueue.timeouts.reclaimWait * 2,
+      );
+
+      expect(cappedQueue.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: 'b' }),
+        expect.objectContaining({ item: 'own' }),
+      ]);
+      cappedQueue.stop();
+    });
+
     it('should remove day-old queues that have neither an ack nor a pre-consent mark', () => {
       // A queue just created on another page has no ack yet and no items to tell its age
       const old = getOtherQueueStore('old-id');
