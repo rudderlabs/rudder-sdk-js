@@ -21,6 +21,9 @@ const INTEGRATION_READY_TIMEOUT_ERROR = (timeout: number): string =>
 const INTEGRATION_READY_CHECK_ERROR = (id: string): string =>
   `Failed to get the ready status from integration for destination "${id}"`;
 
+const INTEGRATION_SCRIPT_LOAD_ERROR = (id: string): string =>
+  `Failed to load the vendor script for destination "${id}"`;
+
 const CUSTOM_INTEGRATION_INVALID_DESTINATION_ID_ERROR = (
   context: string,
   destinationId: string,
@@ -47,6 +50,7 @@ export {
   INTEGRATIONS_DATA_ERROR,
   INTEGRATION_READY_TIMEOUT_ERROR,
   INTEGRATION_READY_CHECK_ERROR,
+  INTEGRATION_SCRIPT_LOAD_ERROR,
   CUSTOM_INTEGRATION_INVALID_DESTINATION_ID_ERROR,
   CUSTOM_INTEGRATION_ALREADY_EXISTS_ERROR,
   INVALID_CUSTOM_INTEGRATION_ERROR,

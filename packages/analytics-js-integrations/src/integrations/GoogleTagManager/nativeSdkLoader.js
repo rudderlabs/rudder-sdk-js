@@ -1,6 +1,12 @@
 import { LOAD_ORIGIN } from '@rudderstack/analytics-js-legacy-utilities/constants';
 
-function loadNativeSdk(containerID, serverUrl, environmentID, authorizationToken) {
+function loadNativeSdk(
+  containerID,
+  serverUrl,
+  environmentID,
+  authorizationToken,
+  onScriptLoadError,
+) {
   const defaultUrl = 'https://www.googletagmanager.com';
   window.finalUrl = serverUrl || defaultUrl;
 
@@ -22,6 +28,7 @@ function loadNativeSdk(containerID, serverUrl, environmentID, authorizationToken
     gtmScript.setAttribute('data-loader', LOAD_ORIGIN);
     gtmScript.async = true;
     gtmScript.src = `${window.finalUrl}/gtm.js?${queryParams.toString()}`;
+    gtmScript.onerror = () => onScriptLoadError?.(`${window.finalUrl}/gtm.js?id=${containerID}`);
 
     firstScript.parentNode.insertBefore(gtmScript, firstScript);
   })(window, document, 'script', 'dataLayer', containerID);

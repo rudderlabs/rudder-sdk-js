@@ -4,7 +4,7 @@ import Logger from '../../utils/logger';
 
 const logger = new Logger(DISPLAY_NAME);
 
-function loadNativeSdk(sourceUrl) {
+function loadNativeSdk(sourceUrl, onScriptLoadError) {
   (function (id, src, document) {
     logger.info(`in script loader=== ${id}`);
     const js = document.createElement('script');
@@ -13,6 +13,7 @@ function loadNativeSdk(sourceUrl) {
     js.setAttribute('data-loader', LOAD_ORIGIN);
     js.type = 'text/javascript';
     js.id = id;
+    js.onerror = () => onScriptLoadError?.(src);
     const e = document.getElementsByTagName('head')[0];
     e.appendChild(js);
   })('googleAds-integration', sourceUrl, document);

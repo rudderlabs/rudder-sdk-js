@@ -48,6 +48,7 @@ export default class GA4 {
       shouldApplyDeviceModeTransformation: this.shouldApplyDeviceModeTransformation,
       propagateEventsUntransformedOnError: this.propagateEventsUntransformedOnError,
       destinationId: this.destinationId,
+      onScriptLoadError: this.onScriptLoadError,
     } = destinationInfo ?? {});
   }
 
@@ -139,7 +140,9 @@ export default class GA4 {
       this.sessionNumber = sessionNumber;
     });
 
-    ScriptLoader('google-analytics 4', `${sdkBaseUrl}/gtag/js?id=${measurementId}`);
+    ScriptLoader('google-analytics 4', `${sdkBaseUrl}/gtag/js?id=${measurementId}`, {
+      onError: this.onScriptLoadError,
+    });
   }
 
   getVendorSdkPinSupport() {

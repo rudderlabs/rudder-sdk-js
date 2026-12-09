@@ -213,6 +213,38 @@ describe('deviceModeDestinations utils', () => {
       resetState();
     });
 
+    it('passes a script load error reporter to the integration', () => {
+      (window as any)[destSDKIdentifier].GA4WithInfo = class {
+        destinationInfo: any;
+        constructor(_config: any, _analytics: any, destinationInfo: any) {
+          this.destinationInfo = destinationInfo;
+        }
+      };
+      const destination = {
+        config: {},
+        id: 'ga4',
+        userFriendlyId: 'GA4___ga4',
+        displayName: 'GA4',
+      } as Destination;
+
+      const instance = createIntegrationInstance(
+        destSDKIdentifier,
+        'GA4WithInfo',
+        destination,
+        state,
+        defaultErrorHandler,
+      ) as any;
+      instance.destinationInfo.onScriptLoadError('https://www.googletagmanager.com/gtag/js?id=G-1');
+
+      expect(defaultErrorHandler.onError).toHaveBeenCalledWith({
+        error: new Error('Script URL: https://www.googletagmanager.com/gtag/js?id=G-1'),
+        context: 'DeviceModeDestinationsPlugin',
+        customMessage: 'Failed to load the vendor script for destination "GA4___ga4"',
+        groupingHash: 'Failed to load the vendor script for destination "GA4"',
+        category: 'integrations',
+      });
+    });
+
     it('should return an instance of the destination', () => {
       state.lifecycle.writeKey.value = '12345678910'; // write key 2
 

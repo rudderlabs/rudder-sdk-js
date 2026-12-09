@@ -95,4 +95,19 @@ describe('loadNativeSdk', () => {
     expect(insertedScript.async).toBe(true);
     expect(insertedScript.src).toBe(expectedSrc);
   });
+
+  test('should report the script URL without query secrets when the script fails to load', () => {
+    const onScriptLoadError = jest.fn();
+    loadNativeSdk(
+      'GTM-TEST',
+      'https://custom-server.com',
+      'env-1',
+      'secret-auth',
+      onScriptLoadError,
+    );
+
+    const gtmScript = document.getElementsByTagName('script')[0];
+    gtmScript.dispatchEvent(new Event('error'));
+    expect(onScriptLoadError).toHaveBeenCalledWith('https://custom-server.com/gtm.js?id=GTM-TEST');
+  });
 });

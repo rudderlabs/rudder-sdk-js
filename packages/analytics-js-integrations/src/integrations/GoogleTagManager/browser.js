@@ -20,11 +20,18 @@ class GoogleTagManager {
       shouldApplyDeviceModeTransformation: this.shouldApplyDeviceModeTransformation,
       propagateEventsUntransformedOnError: this.propagateEventsUntransformedOnError,
       destinationId: this.destinationId,
+      onScriptLoadError: this.onScriptLoadError,
     } = destinationInfo ?? {});
   }
 
   init() {
-    loadNativeSdk(this.containerID, this.serverUrl, this.environmentID, this.authorizationToken);
+    loadNativeSdk(
+      this.containerID,
+      this.serverUrl,
+      this.environmentID,
+      this.authorizationToken,
+      this.onScriptLoadError,
+    );
   }
 
   isLoaded() {

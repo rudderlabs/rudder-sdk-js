@@ -108,6 +108,30 @@ describe('GoogleAds init tests', () => {
     );
   });
 
+  test('reports the script URL when the script fails to load', () => {
+    const onScriptLoadError = jest.fn();
+    googleAds = new GoogleAds(
+      { conversionID: mockConversionId, sdkBaseUrl: 'https://www.googletagmanager.com' },
+      {},
+      { ...destinationInfo, onScriptLoadError },
+    );
+    googleAds.init();
+
+    document.querySelector("[id='googleAds-integration']").dispatchEvent(new Event('error'));
+    expect(onScriptLoadError).toHaveBeenCalledWith(
+      `https://www.googletagmanager.com?id=${mockConversionId}`,
+    );
+  });
+
+  test('does not fail on script load error without a reporter', () => {
+    googleAds = new GoogleAds({ conversionID: mockConversionId }, {}, destinationInfo);
+    googleAds.init();
+
+    expect(() =>
+      document.querySelector("[id='googleAds-integration']").dispatchEvent(new Event('error')),
+    ).not.toThrow();
+  });
+
   test('normalizes trailing slash in sdkBaseUrl', () => {
     googleAds = new GoogleAds(
       { conversionID: mockConversionId, sdkBaseUrl: 'https://custom-gtm.example.com/gtag/js///' },

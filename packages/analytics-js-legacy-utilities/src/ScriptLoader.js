@@ -10,6 +10,7 @@ const defaultAsyncState = true;
  * @param {Boolean} options.async                   Determines script will be loaded asynchronously or not
  * @param {Boolean} options.isNonNativeSDK          Determines whether the script that will be loaded is one of RS's own
  * @param {Boolean} options.skipDatasetAttributes   Determines whether to add or skip dataset attribute
+ * @param {Function} options.onError                Called with the script URL if the script fails to load
  * @param {String} options.integrity                Expected script integrity hash
  * @param {String} options.crossOrigin              Script CORS mode; defaults to anonymous with integrity
  */
@@ -25,6 +26,9 @@ const ScriptLoader = (id, src, options = {}) => {
   js.async = options.async === undefined ? defaultAsyncState : options.async;
   js.type = 'text/javascript';
   js.id = id;
+  if (typeof options.onError === 'function') {
+    js.onerror = () => options.onError(src);
+  }
   if (options.integrity) {
     js.integrity = options.integrity;
   }

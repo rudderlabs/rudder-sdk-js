@@ -23,6 +23,20 @@ describe('Google Analytics 4 init tests', () => {
     expect(typeof window.gtag).toBe('function');
     expect(ga4.sdkBaseUrl).toEqual('https://www.example.com');
   });
+
+  test('reports the script URL when the script fails to load', () => {
+    document.getElementById('google-analytics 4')?.remove();
+    const onScriptLoadError = jest.fn();
+    const ga4 = new GA4(
+      { measurementId: 'G-123456', sdkBaseUrl: 'https://www.example.com' },
+      { getUserId: () => '1234', getUserTraits: () => {} },
+      { ...destinationInfo, onScriptLoadError },
+    );
+    ga4.init();
+
+    document.getElementById('google-analytics 4').dispatchEvent(new Event('error'));
+    expect(onScriptLoadError).toHaveBeenCalledWith('https://www.example.com/gtag/js?id=G-123456');
+  });
 });
 
 describe('Google Analytics 4 Track events tests', () => {

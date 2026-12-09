@@ -41,6 +41,7 @@ import {
   INTEGRATIONS_DATA_ERROR,
   INTEGRATION_READY_TIMEOUT_ERROR,
   INTEGRATION_READY_CHECK_ERROR,
+  INTEGRATION_SCRIPT_LOAD_ERROR,
   CUSTOM_INTEGRATION_INVALID_DESTINATION_ID_ERROR,
   CUSTOM_INTEGRATION_ALREADY_EXISTS_ERROR,
   INVALID_CUSTOM_INTEGRATION_ERROR,
@@ -76,6 +77,7 @@ const createIntegrationInstance = (
   sdkTypeName: string,
   dest: Destination,
   state: ApplicationState,
+  errorHandler?: IErrorHandler,
 ): DeviceModeIntegration => {
   const analyticsInstance: IntegrationRSAnalytics = {
     loadIntegration: state.nativeDestinations.loadIntegration.value,
@@ -93,6 +95,15 @@ const createIntegrationInstance = (
     shouldApplyDeviceModeTransformation: dest.shouldApplyDeviceModeTransformation,
     propagateEventsUntransformedOnError: dest.propagateEventsUntransformedOnError,
     destinationId: dest.id,
+    onScriptLoadError: (scriptUrl: string) => {
+      errorHandler?.onError({
+        error: new Error(`Script URL: ${scriptUrl}`),
+        context: DEVICE_MODE_DESTINATIONS_PLUGIN,
+        customMessage: INTEGRATION_SCRIPT_LOAD_ERROR(dest.userFriendlyId),
+        groupingHash: INTEGRATION_SCRIPT_LOAD_ERROR(dest.displayName),
+        category: INTEGRATIONS_ERROR_CATEGORY,
+      });
+    },
   });
 
   return integration;
@@ -160,7 +171,13 @@ const initializeDestination = (
     const initializedDestination = clone(dest);
     let integration: DeviceModeIntegration | undefined = initializedDestination.integration;
     if (isUndefined(integration)) {
-      integration = createIntegrationInstance(destSDKIdentifier, sdkTypeName, dest, state);
+      integration = createIntegrationInstance(
+        destSDKIdentifier,
+        sdkTypeName,
+        dest,
+        state,
+        errorHandler,
+      );
       initializedDestination.integration = integration;
     }
 

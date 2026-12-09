@@ -68,4 +68,11 @@ describe('ScriptLoader', () => {
     });
     expect(fallback).toHaveBeenCalledTimes(1);
   });
+
+  it('calls onError with the script URL when the script fails to load', () => {
+    const onError = jest.fn();
+    ScriptLoader('failing', 'https://vendor.example/sdk.js', { onError });
+    inserted.dispatchEvent(new Event('error'));
+    expect(onError).toHaveBeenCalledWith('https://vendor.example/sdk.js');
+  });
 });

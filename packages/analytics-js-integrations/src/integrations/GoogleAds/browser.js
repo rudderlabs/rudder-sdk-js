@@ -60,6 +60,7 @@ class GoogleAds {
       shouldApplyDeviceModeTransformation: this.shouldApplyDeviceModeTransformation,
       propagateEventsUntransformedOnError: this.propagateEventsUntransformedOnError,
       destinationId: this.destinationId,
+      onScriptLoadError: this.onScriptLoadError,
     } = destinationInfo ?? {});
   }
 
@@ -69,7 +70,7 @@ class GoogleAds {
 
   init() {
     const sourceUrl = `${this.sdkBaseUrl}?id=${this.conversionId}`;
-    loadNativeSdk(sourceUrl);
+    loadNativeSdk(sourceUrl, this.onScriptLoadError);
 
     // Additional Settings
 
