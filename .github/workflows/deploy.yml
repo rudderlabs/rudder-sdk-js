@@ -76,6 +76,7 @@ env:
   # is already exceeded when a file arrives and every page load revalidates it.
   # Never use this for a path that is written more than once: a browser cannot
   # be made to drop its copy. No spaces: the value is substituted unquoted.
+  # Uploads use SDK_VERSION_CACHE_CONTROL, which the cache policy step sets.
   CACHE_CONTROL_IMMUTABLE: "public,max-age=31536000,immutable"
   INTEGRATIONS_ZIP_FILE: "all_integration_sdks.tar.gz"
   PLUGINS_ZIP_FILE: "all_plugins.tar.gz"
@@ -227,11 +228,36 @@ jobs:
         id: cache_policy
         env:
           INPUT_ENVIRONMENT: ${{ inputs.environment }}
+          BASE_CDN_URL: ${{ inputs.base_cdn_url }}
         run: |
           if [ "$INPUT_ENVIRONMENT" == "production" ]; then
             echo "CACHE_CONTROL=${{ env.CACHE_CONTROL_NO_STORE }}" >> $GITHUB_ENV
           else
             echo "CACHE_CONTROL=${{ env.CACHE_CONTROL_MAX_AGE }}" >> $GITHUB_ENV
+          fi
+
+          # A monorepo release does not always bump the SDK version, so this job
+          # can run again for a version directory that is already published.
+          # --no-overwrite leaves such a directory as it is, including the
+          # Cache-Control it was first uploaded with. A version that went out
+          # before the directories became immutable therefore keeps the old
+          # header for good, and the header check below has to expect that one.
+          # The core is the last file a version upload writes, so it tells
+          # which header a complete earlier upload used.
+          if [ "$INPUT_ENVIRONMENT" == "production" ]; then
+            sdk_version_cache_control="${{ env.CACHE_CONTROL_IMMUTABLE }}"
+            core_url="${BASE_CDN_URL}/${{ env.CURRENT_VERSION_VALUE }}/modern/rsa.min.js"
+            core_headers=$(mktemp)
+            core_status=$(curl -sS --max-time 30 -o /dev/null -D "$core_headers" -w '%{http_code}' "$core_url" || echo '000')
+            core_cache_control=$(tr -d '\r' < "$core_headers" | awk -F': *' 'tolower($1) == "cache-control" { value = $2 } END { print value }')
+            rm -f "$core_headers"
+
+            if [ "$core_status" = "200" ] && [ "$core_cache_control" = "${{ env.CACHE_CONTROL_MAX_AGE }}" ]; then
+              echo "::notice::${core_url} is already published with ${core_cache_control}. This version keeps that header."
+              sdk_version_cache_control="${{ env.CACHE_CONTROL_MAX_AGE }}"
+            fi
+
+            echo "SDK_VERSION_CACHE_CONTROL=${sdk_version_cache_control}" >> "$GITHUB_ENV"
           fi
 
           # Beta paths (beta/PR-<number>/<sha>/) are per commit, so their files are never replaced.
@@ -251,7 +277,7 @@ jobs:
         run: |
           s3_relative_path_prefix="${{ env.CURRENT_VERSION_VALUE }}"
           s3_path_prefix="s3://${{ secrets.AWS_S3_BUCKET_NAME }}/$s3_relative_path_prefix"
-          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL_IMMUTABLE }} --no-overwrite"
+          copy_args="--recursive --cache-control ${{ env.SDK_VERSION_CACHE_CONTROL }} --no-overwrite"
 
           # Copy all the files to S3
           aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/legacy/js-integrations/ $s3_path_prefix/legacy/js-integrations/ $copy_args
@@ -276,7 +302,7 @@ jobs:
         run: |
           s3_relative_path_prefix="${{ env.CURRENT_VERSION_VALUE }}"
           s3_path_prefix="s3://${{ secrets.AWS_S3_BUCKET_NAME }}/$s3_relative_path_prefix"
-          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL_IMMUTABLE }} --no-overwrite"
+          copy_args="--recursive --cache-control ${{ env.SDK_VERSION_CACHE_CONTROL }} --no-overwrite"
 
           # Copy all the files to S3
           aws s3 cp ${{ env.CORE_ARTIFACTS_BASE_PATH }}/legacy/iife/ $s3_path_prefix/legacy/ $copy_args
@@ -298,18 +324,22 @@ jobs:
       # upload has to fail the job here -- deliberately before the core is
       # copied to the common production path below, which is the ordering the
       # versioned-first upload above exists to preserve.
-      - name: Verify published SDK plugin and integration artifacts (versioned directory)
+      - name: Verify published SDK artifacts (versioned directory)
         if: ${{ inputs.environment == 'production' }}
         uses: ./.github/actions/verify-cdn-artifacts
         with:
           base_cdn_url: ${{ inputs.base_cdn_url }}
+          # Without s3_dir_path this is the legacy and modern core of the
+          # versioned directory only. They are what the floating path is about
+          # to receive, so they are checked before it is written.
+          verify_core: 'true'
           verify_plugins: 'true'
           verify_integrations: 'true'
           sdk_version: ${{ env.CURRENT_VERSION_VALUE }}
           plugins_src: ${{ env.PLUGINS_ARTIFACTS_BASE_PATH }}/modern/plugins
           # A browser keeps an immutable file for a year, so a wrong header has
           # to stop the release here, before the core points anyone at it.
-          versioned_cache_control: ${{ env.CACHE_CONTROL_IMMUTABLE }}
+          versioned_cache_control: ${{ env.SDK_VERSION_CACHE_CONTROL }}
 
       - name: Copy SDK plugins and integrations artifacts to S3
         # IMPORTANT: We're deliberately avoiding copying these artifacts for the production environment
@@ -481,7 +511,7 @@ jobs:
           # versioned prefix, and only production uploads one. Elsewhere this
           # stays a plain reachability check of the floating path.
           sdk_version: ${{ inputs.environment == 'production' && env.CURRENT_VERSION_VALUE || '' }}
-          versioned_cache_control: ${{ inputs.environment == 'production' && env.CACHE_CONTROL_IMMUTABLE || '' }}
+          versioned_cache_control: ${{ inputs.environment == 'production' && env.SDK_VERSION_CACHE_CONTROL || '' }}
 
       - name: Get Job URL
         id: get-job-url

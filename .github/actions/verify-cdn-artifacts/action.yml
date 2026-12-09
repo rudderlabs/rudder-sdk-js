@@ -6,7 +6,7 @@ inputs:
     description: 'Base CDN URL the artifacts are published under'
     required: true
   verify_core:
-    description: 'Verify the core bundle, at the versioned prefix when sdk_version is set and at the floating prefix when s3_dir_path is set'
+    description: 'Verify the core bundle: the legacy and modern builds at the versioned prefix when sdk_version is set, and the modern build at the floating prefix when s3_dir_path is set'
     required: false
     default: 'false'
   verify_plugins:
@@ -30,7 +30,7 @@ inputs:
     required: false
     default: ''
   versioned_cache_control:
-    description: 'Cache-Control every JavaScript file under <base_cdn_url>/<sdk_version>/ must be served with. When set, those files must also be served as JavaScript and with CORS headers. Empty skips the header checks.'
+    description: 'Cache-Control every JavaScript file under <base_cdn_url>/<sdk_version>/ must be served with. When set, those files must also be served as JavaScript and must allow a cross-origin request from an unrelated site. Empty skips the header checks.'
     required: false
     default: ''
   listing_file:
@@ -115,28 +115,51 @@ runs:
           esac
         }
 
-        # Last occurrence, because a retried request appends another response.
+        # Sent as the Origin of every request. S3 only answers with CORS headers
+        # when a request names one, and it has to be a site unrelated to the CDN:
+        # a response that allows only the CDN's own origin is useless to the
+        # customer pages that import the plugins.
+        PROBE_ORIGIN="https://sdk-cors-probe.example"
+
+        # Value of header $1 in the final response of the dump in $2. A retried
+        # request appends one block per response, and a header on an earlier
+        # 503 says nothing about the 200 that was accepted.
         header_of() {
-          { grep -i "^$1:" "$2" || true; } | tail -n 1 | sed -e 's/^[^:]*:[[:space:]]*//' | tr -d '\r'
+          tr -d '\r' < "$2" | awk -v name="$1" '
+            /^HTTP\// { value = ""; next }
+            {
+              i = index($0, ":")
+              if (i > 0 && tolower(substr($0, 1, i - 1)) == name) {
+                value = substr($0, i + 1)
+                gsub(/^[ \t]+|[ \t]+$/, "", value)
+              }
+            }
+            END { print value }'
         }
 
         # Prints what is wrong with the response headers in $1, or nothing.
         header_problem() {
-          local type cache
+          local type media_type allow_origin cache
 
           type=$(header_of content-type "$1")
+          allow_origin=$(header_of access-control-allow-origin "$1")
           cache=$(header_of cache-control "$1")
 
-          case "$type" in
-            text/javascript* | application/javascript*) ;;
+          # The whole media type, without parameters such as charset. A prefix
+          # match would accept application/javascript+json, which a browser
+          # refuses to run as a module.
+          media_type=$(printf '%s' "${type%%;*}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+
+          case "$media_type" in
+            text/javascript | application/javascript) ;;
             *)
               echo "has Content-Type '${type}', not JavaScript"
               return 0
               ;;
           esac
 
-          if [ -z "$(header_of access-control-allow-origin "$1")" ]; then
-            echo "has no Access-Control-Allow-Origin header"
+          if [ "$allow_origin" != "*" ] && [ "$allow_origin" != "$PROBE_ORIGIN" ]; then
+            echo "has Access-Control-Allow-Origin '${allow_origin}', which does not allow ${PROBE_ORIGIN}"
           elif [ "$cache" != "$VERSIONED_CACHE_CONTROL" ]; then
             echo "has Cache-Control '${cache}', expected '${VERSIONED_CACHE_CONTROL}'"
           fi
@@ -196,8 +219,7 @@ runs:
 
               headers=$(mktemp)
 
-              # S3 only answers with CORS headers when the request names an Origin.
-              status=$(curl -sS -o "$out" -D "$headers" -H "Origin: ${BASE_CDN_URL}" -w '%{http_code}' --retry 2 --retry-delay 5 --retry-max-time "$budget" --max-time "$budget" "$url" || echo '000')
+              status=$(curl -sS -o "$out" -D "$headers" -H "Origin: ${PROBE_ORIGIN}" -w '%{http_code}' --retry 2 --retry-delay 5 --retry-max-time "$budget" --max-time "$budget" "$url" || echo '000')
               reason=""
 
               if [ "$status" != "200" ]; then
@@ -259,7 +281,11 @@ runs:
 
         if [ "$VERIFY_CORE" = "true" ]; then
           if [ -n "$SDK_VERSION" ]; then
-            cores+=("${BASE_CDN_URL}/${SDK_VERSION}/modern/rsa.min.js")
+            # Both builds: the loader picks one per browser, so a legacy core
+            # that never landed breaks only the visitors nobody tests with.
+            for variant in legacy modern; do
+              cores+=("${BASE_CDN_URL}/${SDK_VERSION}/${variant}/rsa.min.js")
+            done
           fi
 
           if [ -n "$S3_DIR_PATH" ]; then
