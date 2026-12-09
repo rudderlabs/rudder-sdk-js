@@ -29,6 +29,10 @@ inputs:
     description: 'Local directory of built plugin artifacts. When set, every *.js in it is verified too, which also catches an artifact that was built but never uploaded.'
     required: false
     default: ''
+  versioned_cache_control:
+    description: 'Cache-Control every JavaScript file under <base_cdn_url>/<sdk_version>/ must be served with. When set, those files must also be served as JavaScript and with CORS headers. Empty skips the header checks.'
+    required: false
+    default: ''
   listing_file:
     description: 'Generated listing each recursive upload writes last. Must match INTEGRATIONS_HTML_FILE / PLUGINS_HTML_FILE in deploy.yml.'
     required: false
@@ -59,6 +63,7 @@ runs:
         SDK_VERSION: ${{ inputs.sdk_version }}
         S3_DIR_PATH: ${{ inputs.s3_dir_path }}
         PLUGINS_SRC: ${{ inputs.plugins_src }}
+        VERSIONED_CACHE_CONTROL: ${{ inputs.versioned_cache_control }}
         LISTING_FILE: ${{ inputs.listing_file }}
         REQUEST_TIMEOUT_SECONDS: ${{ inputs.request_timeout_seconds }}
         TIMEOUT_SECONDS: ${{ inputs.timeout_seconds }}
@@ -87,9 +92,55 @@ runs:
           exit 1
         fi
 
+        if [ -n "$VERSIONED_CACHE_CONTROL" ] && [ -z "$SDK_VERSION" ]; then
+          echo "::error::versioned_cache_control requires sdk_version"
+          invalid=1
+        fi
+
         [ "$invalid" -eq 0 ] || exit 1
 
         echo "Verifying: ${selected[*]}"
+
+        # The versioned directory is write-once and served with a long-lived
+        # immutable Cache-Control, so a browser never asks for these files again.
+        # A file that goes out with the wrong headers cannot be corrected: the
+        # modern build imports its plugins as modules, which a browser refuses
+        # without a JavaScript Content-Type and a CORS header.
+        versioned_js() {
+          [ -n "$VERSIONED_CACHE_CONTROL" ] || return 1
+
+          case "$1" in
+            "${BASE_CDN_URL}/${SDK_VERSION}/"*.js) return 0 ;;
+            *) return 1 ;;
+          esac
+        }
+
+        # Last occurrence, because a retried request appends another response.
+        header_of() {
+          { grep -i "^$1:" "$2" || true; } | tail -n 1 | sed -e 's/^[^:]*:[[:space:]]*//' | tr -d '\r'
+        }
+
+        # Prints what is wrong with the response headers in $1, or nothing.
+        header_problem() {
+          local type cache
+
+          type=$(header_of content-type "$1")
+          cache=$(header_of cache-control "$1")
+
+          case "$type" in
+            text/javascript* | application/javascript*) ;;
+            *)
+              echo "has Content-Type '${type}', not JavaScript"
+              return 0
+              ;;
+          esac
+
+          if [ -z "$(header_of access-control-allow-origin "$1")" ]; then
+            echo "has no Access-Control-Allow-Origin header"
+          elif [ "$cache" != "$VERSIONED_CACHE_CONTROL" ]; then
+            echo "has Cache-Control '${cache}', expected '${VERSIONED_CACHE_CONTROL}'"
+          fi
+        }
 
         deadline=$(( $(date +%s) + TIMEOUT_SECONDS ))
         # Scoped to the run, not to each wait_for_urls call. The first pass is
@@ -107,7 +158,7 @@ runs:
           local match=$1
           shift
           local urls=("$@")
-          local pending url status out reason remaining budget
+          local pending url status out headers reason remaining budget
 
           while :; do
             pending=()
@@ -143,16 +194,22 @@ runs:
                 out=/dev/null
               fi
 
-              status=$(curl -sS -o "$out" -w '%{http_code}' --retry 2 --retry-delay 5 --retry-max-time "$budget" --max-time "$budget" "$url" || echo '000')
+              headers=$(mktemp)
+
+              # S3 only answers with CORS headers when the request names an Origin.
+              status=$(curl -sS -o "$out" -D "$headers" -H "Origin: ${BASE_CDN_URL}" -w '%{http_code}' --retry 2 --retry-delay 5 --retry-max-time "$budget" --max-time "$budget" "$url" || echo '000')
               reason=""
 
               if [ "$status" != "200" ]; then
                 reason="returned $status"
               elif [ -n "$match" ] && ! grep -qE -- "$match" "$out"; then
                 reason="is served but is not this release's build"
+              elif versioned_js "$url"; then
+                reason=$(header_problem "$headers")
               fi
 
               [ "$out" = /dev/null ] || rm -f "$out"
+              rm -f "$headers"
 
               if [ -z "$reason" ]; then
                 echo "ok  $status  $url"
