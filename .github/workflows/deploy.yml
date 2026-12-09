@@ -228,7 +228,8 @@ jobs:
         id: cache_policy
         env:
           INPUT_ENVIRONMENT: ${{ inputs.environment }}
-          BASE_CDN_URL: ${{ inputs.base_cdn_url }}
+          BUCKET_NAME: ${{ secrets.AWS_S3_BUCKET_NAME }}
+          AWS_MAX_ATTEMPTS: 10
         run: |
           if [ "$INPUT_ENVIRONMENT" == "production" ]; then
             echo "CACHE_CONTROL=${{ env.CACHE_CONTROL_NO_STORE }}" >> $GITHUB_ENV
@@ -242,19 +243,35 @@ jobs:
           # Cache-Control it was first uploaded with. A version that went out
           # before the directories became immutable therefore keeps the old
           # header for good, and the header check below has to expect that one.
-          # The core is the last file a version upload writes, so it tells
-          # which header a complete earlier upload used.
+          #
+          # Any object already in the directory tells which header that is, also
+          # when an earlier upload stopped part of the way. Only an empty
+          # directory is a new version. S3 is asked rather than the CDN, and a
+          # failed call fails the step (bash -e): a guess here either blocks the
+          # release at the header check or mixes two headers in one directory.
           if [ "$INPUT_ENVIRONMENT" == "production" ]; then
-            sdk_version_cache_control="${{ env.CACHE_CONTROL_IMMUTABLE }}"
-            core_url="${BASE_CDN_URL}/${{ env.CURRENT_VERSION_VALUE }}/modern/rsa.min.js"
-            core_headers=$(mktemp)
-            core_status=$(curl -sS --max-time 30 -o /dev/null -D "$core_headers" -w '%{http_code}' "$core_url" || echo '000')
-            core_cache_control=$(tr -d '\r' < "$core_headers" | awk -F': *' 'tolower($1) == "cache-control" { value = $2 } END { print value }')
-            rm -f "$core_headers"
+            legacy_cache_control="${{ env.CACHE_CONTROL_MAX_AGE }}"
+            immutable_cache_control="${{ env.CACHE_CONTROL_IMMUTABLE }}"
+            version_prefix="${{ env.CURRENT_VERSION_VALUE }}/"
 
-            if [ "$core_status" = "200" ] && [ "$core_cache_control" = "${{ env.CACHE_CONTROL_MAX_AGE }}" ]; then
-              echo "::notice::${core_url} is already published with ${core_cache_control}. This version keeps that header."
-              sdk_version_cache_control="${{ env.CACHE_CONTROL_MAX_AGE }}"
+            # --max-keys with --no-paginate, not --max-items: the CLI's own
+            # pagination prints a second line for the page token in text output.
+            existing_key=$(aws s3api list-objects-v2 --bucket "$BUCKET_NAME" --prefix "$version_prefix" --max-keys 1 --no-paginate --query 'Contents[0].Key' --output text)
+
+            if [ -z "$existing_key" ] || [ "$existing_key" = "None" ]; then
+              sdk_version_cache_control="$immutable_cache_control"
+            else
+              sdk_version_cache_control=$(aws s3api head-object --bucket "$BUCKET_NAME" --key "$existing_key" --query 'CacheControl' --output text)
+
+              case "$sdk_version_cache_control" in
+                "$legacy_cache_control" | "$immutable_cache_control")
+                  echo "::notice::${version_prefix} is already published with Cache-Control ${sdk_version_cache_control}. This run keeps that header."
+                  ;;
+                *)
+                  echo "::error::${existing_key} has Cache-Control '${sdk_version_cache_control}', which is neither of the headers a version directory is published with"
+                  exit 1
+                  ;;
+              esac
             fi
 
             echo "SDK_VERSION_CACHE_CONTROL=${sdk_version_cache_control}" >> "$GITHUB_ENV"
