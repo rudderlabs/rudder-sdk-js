@@ -152,6 +152,13 @@ runs:
           # refuses to run as a module.
           media_type=$(printf '%s' "${type%%;*}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
 
+          # A comma means the header was sent more than once (header_of joins
+          # the fields). A browser then does not treat the file as JavaScript,
+          # whatever the first field says.
+          case "$type" in
+            *,*) media_type="" ;;
+          esac
+
           case "$media_type" in
             text/javascript | application/javascript) ;;
             *)
