@@ -498,5 +498,129 @@ describe('EventRepository', () => {
       expect(mockDataplaneEventsQueue.clear).toHaveBeenCalled();
       expect(mockDestinationsEventsQueue.clear).toHaveBeenCalled();
     });
+
+    describe('consent data of buffered pre-consent events', () => {
+      const preConsentConsentManagement = {
+        allowedConsentIds: [],
+        deniedConsentIds: [],
+        provider: 'custom',
+        resolutionStrategy: 'and',
+      };
+
+      const getQueuedEvent = (name: string) => ({
+        type: 'track',
+        event: name,
+        context: { consentManagement: { ...preConsentConsentManagement } },
+      });
+
+      let storageEntries: Record<string, any>;
+
+      const mockStoredDataplaneEventsQueue = {
+        scheduleTimeoutActive: false,
+        start: jest.fn(),
+        clear: jest.fn(),
+        getStorageEntry: (name: string) => storageEntries[name],
+        setStorageEntry: (name: string, value: any) => {
+          storageEntries[name] = value;
+        },
+      };
+
+      const storedQueuePluginsManager = {
+        invokeSingle: (extPoint: string) =>
+          extPoint.startsWith('dataplaneEventsQueue')
+            ? mockStoredDataplaneEventsQueue
+            : mockDestinationsEventsQueue,
+        invokeMultiple: () => [],
+      } as unknown as IPluginsManager;
+
+      const getQueuedEvents = () => [
+        storageEntries.queue[0].item.event,
+        ...storageEntries.queue[1].item.map((itemData: any) => itemData.event),
+        storageEntries.batchQueue[0].item.event,
+      ];
+
+      const initRepositoryAndGiveConsent = () => {
+        const eventRepository = new EventRepository(
+          storedQueuePluginsManager,
+          defaultStoreManager,
+          defaultHttpClient,
+          defaultErrorHandler,
+          defaultLogger,
+        );
+        eventRepository.init();
+
+        // What the consent API sets before resuming the event repository
+        batch(() => {
+          state.consents.preConsent.value = { ...state.consents.preConsent.value, enabled: false };
+          state.consents.data.value = {
+            allowedConsentIds: ['analytics'],
+            deniedConsentIds: ['marketing'],
+          };
+        });
+
+        eventRepository.resume();
+      };
+
+      beforeEach(() => {
+        storageEntries = {
+          queue: [
+            { type: 'Single', item: { url: 'u', event: getQueuedEvent('single') } },
+            {
+              type: 'Batch',
+              item: [
+                { event: getQueuedEvent('batched-1') },
+                { event: getQueuedEvent('batched-2') },
+              ],
+            },
+          ],
+          batchQueue: [{ type: 'Single', item: { event: getQueuedEvent('waiting-for-batch') } }],
+          inProgress: {},
+        };
+
+        batch(() => {
+          state.consents.enabled.value = true;
+          state.consents.provider.value = 'custom';
+          state.consents.data.value = { allowedConsentIds: [], deniedConsentIds: [] };
+        });
+      });
+
+      it('should stamp the consent passed to the consent API on events buffered before it', () => {
+        state.consents.preConsent.value = { enabled: true, events: { delivery: 'buffer' } };
+
+        initRepositoryAndGiveConsent();
+
+        getQueuedEvents().forEach(event => {
+          expect(event.context.consentManagement).toEqual({
+            allowedConsentIds: ['analytics'],
+            deniedConsentIds: ['marketing'],
+            provider: 'custom',
+            resolutionStrategy: 'and',
+          });
+        });
+        expect(mockStoredDataplaneEventsQueue.start).toHaveBeenCalled();
+      });
+
+      it('should not change the consent data of queued events when pre-consent events are not buffered', () => {
+        state.consents.preConsent.value = { enabled: true, events: { delivery: 'immediate' } };
+
+        initRepositoryAndGiveConsent();
+
+        getQueuedEvents().forEach(event => {
+          expect(event.context.consentManagement).toEqual(preConsentConsentManagement);
+        });
+      });
+
+      it('should not stamp consent on buffered events when they are discarded', () => {
+        state.consents.preConsent.value = { enabled: true, events: { delivery: 'buffer' } };
+        state.consents.postConsent.value = { discardPreConsentEvents: true };
+
+        initRepositoryAndGiveConsent();
+
+        expect(mockStoredDataplaneEventsQueue.clear).toHaveBeenCalled();
+        getQueuedEvents().forEach(event => {
+          expect(event.context.consentManagement).toEqual(preConsentConsentManagement);
+        });
+      });
+    });
   });
 });
