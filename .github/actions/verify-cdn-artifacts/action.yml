@@ -30,7 +30,7 @@ inputs:
     required: false
     default: ''
   versioned_cache_control:
-    description: 'Cache-Control every JavaScript file under <base_cdn_url>/<sdk_version>/ must be served with. When set, those files must also be served as JavaScript and must allow a cross-origin request from an unrelated site. Empty skips the header checks.'
+    description: 'Cache-Control every JavaScript file under <base_cdn_url>/<sdk_version>/ must be served with. When set, those files must also be served as JavaScript and with a single Access-Control-Allow-Origin: * header. Empty skips the header checks.'
     required: false
     default: ''
   listing_file:
@@ -116,22 +116,24 @@ runs:
         }
 
         # Sent as the Origin of every request. S3 only answers with CORS headers
-        # when a request names one, and it has to be a site unrelated to the CDN:
-        # a response that allows only the CDN's own origin is useless to the
-        # customer pages that import the plugins.
+        # when a request names one, and it has to be a site unrelated to the CDN,
+        # like the customer pages that import the plugins.
         PROBE_ORIGIN="https://sdk-cors-probe.example"
 
         # Value of header $1 in the final response of the dump in $2. A retried
         # request appends one block per response, and a header on an earlier
-        # 503 says nothing about the 200 that was accepted.
+        # 503 says nothing about the 200 that was accepted. A header that is
+        # sent more than once comes back as one comma-separated list, which is
+        # how a browser or a cache reads it.
         header_of() {
           tr -d '\r' < "$2" | awk -v name="$1" '
-            /^HTTP\// { value = ""; next }
+            /^HTTP\// { value = ""; seen = 0; next }
             {
               i = index($0, ":")
               if (i > 0 && tolower(substr($0, 1, i - 1)) == name) {
-                value = substr($0, i + 1)
-                gsub(/^[ \t]+|[ \t]+$/, "", value)
+                field = substr($0, i + 1)
+                gsub(/^[ \t]+|[ \t]+$/, "", field)
+                value = (seen++ ? value ", " field : field)
               }
             }
             END { print value }'
@@ -158,8 +160,11 @@ runs:
               ;;
           esac
 
-          if [ "$allow_origin" != "*" ] && [ "$allow_origin" != "$PROBE_ORIGIN" ]; then
-            echo "has Access-Control-Allow-Origin '${allow_origin}', which does not allow ${PROBE_ORIGIN}"
+          # Exactly one "*". A browser rejects a repeated header, and a response
+          # that names one origin would be handed to every other site by a proxy
+          # that caches these files without Origin in its cache key.
+          if [ "$allow_origin" != "*" ]; then
+            echo "has Access-Control-Allow-Origin '${allow_origin}', expected a single '*'"
           elif [ "$cache" != "$VERSIONED_CACHE_CONTROL" ]; then
             echo "has Cache-Control '${cache}', expected '${VERSIONED_CACHE_CONTROL}'"
           fi
