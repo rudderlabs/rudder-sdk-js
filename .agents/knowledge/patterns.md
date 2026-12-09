@@ -78,7 +78,7 @@
 - Wait for the managed scripts to load before initializing Sentry. Initialize once per destination instance. Use `parentNode.removeChild` to replace stale or failed scripts because IE11 lacks `Element.remove`.
 - Pin both vendor artifacts with the SHA-384 values from Sentry's release registry. Project-specific loader URLs cannot be derived from the existing DSN-only configuration.
 
-## SDK-7538 — Matomo Readiness and One-Time Settings
+## SDK-7538 — Matomo Readiness and Settings
 
-- Matomo device-mode `isReady()` uses `isLoaded()` as the readiness condition for both cloud and premise modes: the native SDK replaces the array-backed `window._paq.push` with its own method. Apply enabled dashboard settings only on the first loaded poll, guarded per integration instance; do not mark them applied while `_paq` is still an array or re-push them on subsequent polls (`packages/analytics-js-integrations/src/integrations/Matomo/browser.js:70-125`).
-- For Matomo readiness regression tests, place `matomoVersion` and `premiseUrl` in `config` rather than `destinationInfo`, simulate native load by replacing `window._paq.push` with `jest.fn()`, and verify settings payloads and order remain unchanged after repeated ready polls (`packages/analytics-js-integrations/__tests__/integrations/Matomo/browser.test.js`).
+- Matomo device-mode `isReady()` uses `isLoaded()` as the readiness condition for both cloud and premise modes: the native SDK replaces the array-backed `window._paq.push` with its own method. Before load it returns false; after load it pushes enabled dashboard settings and returns true. V3 stops polling once ready, and v1.1 calls it once during replay, so no per-instance settings guard is needed (`packages/analytics-js-integrations/src/integrations/Matomo/browser.js:70-130`).
+- For Matomo readiness regression tests, place `matomoVersion` and `premiseUrl` in `config` rather than `destinationInfo`, simulate native load by replacing `window._paq.push` with `jest.fn()`, and verify one successful readiness call pushes enabled settings once and in order (`packages/analytics-js-integrations/__tests__/integrations/Matomo/browser.test.js`).

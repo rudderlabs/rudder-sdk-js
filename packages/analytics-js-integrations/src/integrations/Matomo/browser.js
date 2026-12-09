@@ -43,7 +43,6 @@ class Matomo {
     this.disableBrowserFeatureDetection = config.disableBrowserFeatureDetection;
     this.matomoVersion = config.matomoVersion;
     this.premiseUrl = config.premiseUrl;
-    this.settingsApplied = false;
 
     this.ecomEvents = {
       SET_ECOMMERCE_VIEW: 'SET_ECOMMERCE_VIEW',
@@ -84,50 +83,45 @@ class Matomo {
     }
 
     // Dashboard Event Settings
-    if (!this.settingsApplied) {
-      // Scans the entire DOM for all content blocks and tracks all impressions once the DOM ready event has been triggered.
-      this.pushValues(this.trackAllContentImpressions, ['trackAllContentImpressions']);
+    // Scans the entire DOM for all content blocks and tracks all impressions once the DOM ready event has been triggered.
+    this.pushValues(this.trackAllContentImpressions, ['trackAllContentImpressions']);
 
-      // Scans the entire DOM for all content blocks when the page is loaded. Tracks an impression only if a content block is actually visible.
-      this.pushValues(
-        this.trackVisibleContentImpressions && this.checkOnScroll && this.timeIntervalInMs,
-        ['trackVisibleContentImpressions', this.checkOnScroll, this.timeIntervalInMs],
-      );
+    // Scans the entire DOM for all content blocks when the page is loaded. Tracks an impression only if a content block is actually visible.
+    this.pushValues(
+      this.trackVisibleContentImpressions && this.checkOnScroll && this.timeIntervalInMs,
+      ['trackVisibleContentImpressions', this.checkOnScroll, this.timeIntervalInMs],
+    );
 
-      // Logs all content blocks found within a page to the console.
-      this.pushValues(this.logAllContentBlocksOnPage, ['logAllContentBlocksOnPage']);
+    // Logs all content blocks found within a page to the console.
+    this.pushValues(this.logAllContentBlocksOnPage, ['logAllContentBlocksOnPage']);
 
-      // Installs a heart beat timer to send additional requests to Matomo to measure the time spent in the visit.
-      this.pushValues(this.enableHeartBeatTimer && this.activeTimeInseconds, [
-        'enableHeartBeatTimer',
-        this.activeTimeInseconds,
-      ]);
+    // Installs a heart beat timer to send additional requests to Matomo to measure the time spent in the visit.
+    this.pushValues(this.enableHeartBeatTimer && this.activeTimeInseconds, [
+      'enableHeartBeatTimer',
+      this.activeTimeInseconds,
+    ]);
 
-      //  Installs link tracking on all applicable link elements.
-      this.pushValues(this.enableLinkTracking, ['enableLinkTracking', true]);
+    //  Installs link tracking on all applicable link elements.
+    this.pushValues(this.enableLinkTracking, ['enableLinkTracking', true]);
 
-      // Disables page performance tracking.
-      this.pushValues(this.disablePerformanceTracking, ['disablePerformanceTracking']);
+    // Disables page performance tracking.
+    this.pushValues(this.disablePerformanceTracking, ['disablePerformanceTracking']);
 
-      // Enables cross domain linking. It is useful if you own multiple domains and would like to track all the actions and
-      // page views of a specific visitor into the same visit.
-      this.pushValues(this.enableCrossDomainLinking, ['enableCrossDomainLinking']);
+    // Enables cross domain linking. It is useful if you own multiple domains and would like to track all the actions and
+    // page views of a specific visitor into the same visit.
+    this.pushValues(this.enableCrossDomainLinking, ['enableCrossDomainLinking']);
 
-      // Sets the cross domain linking timeout (in seconds).
-      this.pushValues(this.setCrossDomainLinkingTimeout && this.timeout, [
-        'setCrossDomainLinkingTimeout',
-        this.timeout,
-      ]);
+    // Sets the cross domain linking timeout (in seconds).
+    this.pushValues(this.setCrossDomainLinkingTimeout && this.timeout, [
+      'setCrossDomainLinkingTimeout',
+      this.timeout,
+    ]);
 
-      // Gets the query parameter to append to the links to handle cross domain linking.
-      this.pushValues(this.getCrossDomainLinkingUrlParameter, [
-        'getCrossDomainLinkingUrlParameter',
-      ]);
+    // Gets the query parameter to append to the links to handle cross domain linking.
+    this.pushValues(this.getCrossDomainLinkingUrlParameter, ['getCrossDomainLinkingUrlParameter']);
 
-      // Disables the browser feature detection.
-      this.pushValues(this.disableBrowserFeatureDetection, ['disableBrowserFeatureDetection']);
-      this.settingsApplied = true;
-    }
+    // Disables the browser feature detection.
+    this.pushValues(this.disableBrowserFeatureDetection, ['disableBrowserFeatureDetection']);
     return true;
   }
 

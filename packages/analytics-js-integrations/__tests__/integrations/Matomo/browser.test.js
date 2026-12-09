@@ -99,7 +99,7 @@ describe.each([
     expect(window._paq.push).not.toHaveBeenCalled();
   });
 
-  test('applies enabled dashboard settings once across repeated ready polls', () => {
+  test('applies enabled dashboard settings once and in order when ready', () => {
     const matomo = new Matomo(
       {
         ...matomoConfig,
@@ -124,7 +124,6 @@ describe.each([
     matomo.init();
     window._paq.push = jest.fn();
 
-    expect(matomo.isReady()).toBe(true);
     expect(matomo.isReady()).toBe(true);
     expect(window._paq.push.mock.calls).toEqual([
       [['trackAllContentImpressions']],
