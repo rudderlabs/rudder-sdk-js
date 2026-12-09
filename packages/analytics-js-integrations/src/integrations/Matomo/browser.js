@@ -78,51 +78,51 @@ class Matomo {
   }
 
   isReady() {
-    // Dashboard Event Settings
-    if (window._paq && window._paq.push !== Array.prototype.push) {
-      // Scans the entire DOM for all content blocks and tracks all impressions once the DOM ready event has been triggered.
-      this.pushValues(this.trackAllContentImpressions, ['trackAllContentImpressions']);
-
-      // Scans the entire DOM for all content blocks when the page is loaded. Tracks an impression only if a content block is actually visible.
-      this.pushValues(
-        this.trackVisibleContentImpressions && this.checkOnScroll && this.timeIntervalInMs,
-        ['trackVisibleContentImpressions', this.checkOnScroll, this.timeIntervalInMs],
-      );
-
-      // Logs all content blocks found within a page to the console.
-      this.pushValues(this.logAllContentBlocksOnPage, ['logAllContentBlocksOnPage']);
-
-      // Installs a heart beat timer to send additional requests to Matomo to measure the time spent in the visit.
-      this.pushValues(this.enableHeartBeatTimer && this.activeTimeInseconds, [
-        'enableHeartBeatTimer',
-        this.activeTimeInseconds,
-      ]);
-
-      //  Installs link tracking on all applicable link elements.
-      this.pushValues(this.enableLinkTracking, ['enableLinkTracking', true]);
-
-      // Disables page performance tracking.
-      this.pushValues(this.disablePerformanceTracking, ['disablePerformanceTracking']);
-
-      // Enables cross domain linking. It is useful if you own multiple domains and would like to track all the actions and
-      // page views of a specific visitor into the same visit.
-      this.pushValues(this.enableCrossDomainLinking, ['enableCrossDomainLinking']);
-
-      // Sets the cross domain linking timeout (in seconds).
-      this.pushValues(this.setCrossDomainLinkingTimeout && this.timeout, [
-        'setCrossDomainLinkingTimeout',
-        this.timeout,
-      ]);
-
-      // Gets the query parameter to append to the links to handle cross domain linking.
-      this.pushValues(this.getCrossDomainLinkingUrlParameter, [
-        'getCrossDomainLinkingUrlParameter',
-      ]);
-
-      // Disables the browser feature detection.
-      this.pushValues(this.disableBrowserFeatureDetection, ['disableBrowserFeatureDetection']);
+    if (!this.isLoaded()) {
+      return false;
     }
-    return false;
+
+    // Dashboard Event Settings
+    // Scans the entire DOM for all content blocks and tracks all impressions once the DOM ready event has been triggered.
+    this.pushValues(this.trackAllContentImpressions, ['trackAllContentImpressions']);
+
+    // Scans the entire DOM for all content blocks when the page is loaded. Tracks an impression only if a content block is actually visible.
+    this.pushValues(
+      this.trackVisibleContentImpressions && this.checkOnScroll && this.timeIntervalInMs,
+      ['trackVisibleContentImpressions', this.checkOnScroll, this.timeIntervalInMs],
+    );
+
+    // Logs all content blocks found within a page to the console.
+    this.pushValues(this.logAllContentBlocksOnPage, ['logAllContentBlocksOnPage']);
+
+    // Installs a heart beat timer to send additional requests to Matomo to measure the time spent in the visit.
+    this.pushValues(this.enableHeartBeatTimer && this.activeTimeInseconds, [
+      'enableHeartBeatTimer',
+      this.activeTimeInseconds,
+    ]);
+
+    //  Installs link tracking on all applicable link elements.
+    this.pushValues(this.enableLinkTracking, ['enableLinkTracking', true]);
+
+    // Disables page performance tracking.
+    this.pushValues(this.disablePerformanceTracking, ['disablePerformanceTracking']);
+
+    // Enables cross domain linking. It is useful if you own multiple domains and would like to track all the actions and
+    // page views of a specific visitor into the same visit.
+    this.pushValues(this.enableCrossDomainLinking, ['enableCrossDomainLinking']);
+
+    // Sets the cross domain linking timeout (in seconds).
+    this.pushValues(this.setCrossDomainLinkingTimeout && this.timeout, [
+      'setCrossDomainLinkingTimeout',
+      this.timeout,
+    ]);
+
+    // Gets the query parameter to append to the links to handle cross domain linking.
+    this.pushValues(this.getCrossDomainLinkingUrlParameter, ['getCrossDomainLinkingUrlParameter']);
+
+    // Disables the browser feature detection.
+    this.pushValues(this.disableBrowserFeatureDetection, ['disableBrowserFeatureDetection']);
+    return true;
   }
 
   identify(rudderElement) {
