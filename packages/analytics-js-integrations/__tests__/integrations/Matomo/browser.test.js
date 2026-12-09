@@ -63,6 +63,83 @@ describe('Matomo init tests', () => {
   });
 });
 
+describe.each([
+  ['cloud', { matomoVersion: 'cloud' }],
+  ['premise', { matomoVersion: 'premise', premiseUrl: 'https://www.test.com/matomo.js' }],
+])('Matomo readiness in %s mode', (mode, versionConfig) => {
+  test('reports ready only after the native SDK replaces the queue push method', () => {
+    const matomo = new Matomo(
+      { ...matomoConfig, ...versionConfig, enableLinkTracking: true },
+      { loglevel: 'DEBUG' },
+      destinationInfo,
+    );
+    matomo.init();
+
+    expect(matomo.isLoaded()).toBe(false);
+    expect(matomo.isReady()).toBe(false);
+    expect(matomo.isReady()).toBe(false);
+    expect(window._paq).toHaveLength(2);
+
+    window._paq.push = jest.fn();
+    expect(matomo.isLoaded()).toBe(true);
+    expect(matomo.isReady()).toBe(true);
+    expect(window._paq.push).toHaveBeenCalledWith(['enableLinkTracking', true]);
+  });
+
+  test('does not push disabled dashboard settings', () => {
+    const matomo = new Matomo(
+      { ...matomoConfig, ...versionConfig },
+      { loglevel: 'DEBUG' },
+      destinationInfo,
+    );
+    matomo.init();
+    window._paq.push = jest.fn();
+
+    expect(matomo.isReady()).toBe(true);
+    expect(window._paq.push).not.toHaveBeenCalled();
+  });
+
+  test('applies enabled dashboard settings once across repeated ready polls', () => {
+    const matomo = new Matomo(
+      {
+        ...matomoConfig,
+        ...versionConfig,
+        trackAllContentImpressions: true,
+        trackVisibleContentImpressions: true,
+        checkOnScroll: true,
+        timeIntervalInMs: 100,
+        logAllContentBlocksOnPage: true,
+        enableHeartBeatTimer: true,
+        activeTimeInseconds: 15,
+        enableLinkTracking: true,
+        enableCrossDomainLinking: true,
+        setCrossDomainLinkingTimeout: true,
+        timeout: 30,
+        getCrossDomainLinkingUrlParameter: true,
+        disableBrowserFeatureDetection: true,
+      },
+      { loglevel: 'DEBUG' },
+      destinationInfo,
+    );
+    matomo.init();
+    window._paq.push = jest.fn();
+
+    expect(matomo.isReady()).toBe(true);
+    expect(matomo.isReady()).toBe(true);
+    expect(window._paq.push.mock.calls).toEqual([
+      [['trackAllContentImpressions']],
+      [['trackVisibleContentImpressions', true, 100]],
+      [['logAllContentBlocksOnPage']],
+      [['enableHeartBeatTimer', 15]],
+      [['enableLinkTracking', true]],
+      [['enableCrossDomainLinking']],
+      [['setCrossDomainLinkingTimeout', 30]],
+      [['getCrossDomainLinkingUrlParameter']],
+      [['disableBrowserFeatureDetection']],
+    ]);
+  });
+});
+
 describe('matomo page', () => {
   let matomo;
   beforeEach(() => {

@@ -43,6 +43,7 @@ class Matomo {
     this.disableBrowserFeatureDetection = config.disableBrowserFeatureDetection;
     this.matomoVersion = config.matomoVersion;
     this.premiseUrl = config.premiseUrl;
+    this.settingsApplied = false;
 
     this.ecomEvents = {
       SET_ECOMMERCE_VIEW: 'SET_ECOMMERCE_VIEW',
@@ -78,8 +79,12 @@ class Matomo {
   }
 
   isReady() {
+    if (!this.isLoaded()) {
+      return false;
+    }
+
     // Dashboard Event Settings
-    if (window._paq && window._paq.push !== Array.prototype.push) {
+    if (!this.settingsApplied) {
       // Scans the entire DOM for all content blocks and tracks all impressions once the DOM ready event has been triggered.
       this.pushValues(this.trackAllContentImpressions, ['trackAllContentImpressions']);
 
@@ -121,8 +126,9 @@ class Matomo {
 
       // Disables the browser feature detection.
       this.pushValues(this.disableBrowserFeatureDetection, ['disableBrowserFeatureDetection']);
+      this.settingsApplied = true;
     }
-    return false;
+    return true;
   }
 
   identify(rudderElement) {
