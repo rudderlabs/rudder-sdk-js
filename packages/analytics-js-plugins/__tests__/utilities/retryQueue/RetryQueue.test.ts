@@ -7,7 +7,10 @@ import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger
 import { defaultPluginsManager } from '@rudderstack/analytics-js-common/__mocks__/PluginsManager';
 import { Schedule } from '../../../src/utilities/retryQueue/Schedule';
 import { RetryQueue } from '../../../src/utilities/retryQueue/RetryQueue';
-import { DEFAULT_BACKOFF_JITTER } from '../../../src/utilities/retryQueue/constants';
+import {
+  DEFAULT_BACKOFF_JITTER,
+  DEFAULT_UNACKED_QUEUE_TIMEOUT_MS,
+} from '../../../src/utilities/retryQueue/constants';
 import type { QueueItem, QueueItemData } from '../../../src/types/plugins';
 
 const size = (queue: RetryQueue): { queue: number; inProgress: number } => ({
@@ -1950,6 +1953,244 @@ describe('Queue', () => {
       expect(queue.getStorageEntry('queue')).toEqual([]);
       expect(queue.getStorageEntry('inProgress')).toEqual({});
       expect(queue.getStorageEntry('batchQueue')).toEqual([]);
+    });
+  });
+
+  describe('pre-consent', () => {
+    const getOtherQueueStore = (id: string) =>
+      new Store(
+        {
+          name: 'test',
+          id,
+          validKeys: QueueStatuses,
+          errorHandler: defaultStoreManager.errorHandler,
+          logger: defaultStoreManager.logger,
+        },
+        defaultLocalStorage,
+        defaultPluginsManager,
+      );
+
+    const getQueueItem = (item: any, time = 0) => ({
+      item,
+      time,
+      attemptNumber: 0,
+      type: 'Single',
+    });
+
+    const waitForReclaim = () =>
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimer + queue.timeouts.reclaimWait * 2);
+
+    it('should mark the queue as pre-consent and hold its items while buffering', () => {
+      queue.bufferPreConsent();
+      queue.addItem('a');
+
+      jest.advanceTimersByTime(queue.timeouts.ackTimer * 3);
+
+      expect(queue.getStorageEntry(QueueStatuses.PRE_CONSENT_ACK)).toBe(schedule.now());
+      expect(queue.getStorageEntry(QueueStatuses.ACK)).toBeNull();
+      expect(queue.scheduleTimeoutActive).toBe(false);
+      expect(queue.processQueueCb).not.toHaveBeenCalled();
+    });
+
+    it('should replace the pre-consent mark with an ack and process the items once started', () => {
+      queue.bufferPreConsent();
+      queue.addItem('a');
+
+      queue.start();
+
+      expect(queue.getStorageEntry(QueueStatuses.PRE_CONSENT_ACK)).toBeNull();
+      expect(queue.getStorageEntry(QueueStatuses.ACK)).toBe(schedule.now());
+      expect(queue.processQueueCb).toHaveBeenCalledWith(
+        'a',
+        expect.any(Function),
+        expect.any(Object),
+      );
+    });
+
+    it('should leave the pre-consent queue of another open page alone', () => {
+      const other = getOtherQueueStore('other-id');
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimeout * 2);
+      other.set(QueueStatuses.PRE_CONSENT_ACK, schedule.now());
+      other.set(QueueStatuses.QUEUE, [getQueueItem('a')]);
+
+      queue.start();
+      waitForReclaim();
+
+      expect(queue.processQueueCb).not.toHaveBeenCalled();
+      expect(other.get(QueueStatuses.QUEUE)).toEqual([getQueueItem('a')]);
+    });
+
+    it('should update and send the items of an abandoned pre-consent queue after consent', () => {
+      const other = getOtherQueueStore('other-id');
+      other.set(QueueStatuses.PRE_CONSENT_ACK, 0);
+      other.set(QueueStatuses.QUEUE, [getQueueItem('a')]);
+      queue.preConsentItemsUpdater = jest.fn((queueItems: QueueItem[]) => {
+        queueItems.forEach(queueItem => {
+          // eslint-disable-next-line no-param-reassign
+          queueItem.item = `${queueItem.item}-updated`;
+        });
+      });
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimeout);
+
+      queue.start();
+
+      // Older SDKs reclaim only queues with an ack, so the handshake must not add one
+      expect(other.get(QueueStatuses.ACK)).toBeNull();
+      expect(other.get(QueueStatuses.PRE_CONSENT_ACK)).toBe(schedule.now());
+
+      waitForReclaim();
+      jest.advanceTimersByTime(100);
+
+      expect(queue.processQueueCb).toHaveBeenCalledTimes(1);
+      expect(queue.processQueueCb).toHaveBeenCalledWith(
+        'a-updated',
+        expect.any(Function),
+        expect.objectContaining({ reclaimed: true }),
+      );
+      expect(other.get(QueueStatuses.QUEUE)).toBeNull();
+      expect(other.get(QueueStatuses.PRE_CONSENT_ACK)).toBeNull();
+    });
+
+    it('should drop the items of an abandoned pre-consent queue if the last consent discarded them', () => {
+      const abandoned = getOtherQueueStore('abandoned-id');
+      abandoned.set(QueueStatuses.PRE_CONSENT_ACK, 0);
+      abandoned.set(QueueStatuses.QUEUE, [getQueueItem('a')]);
+
+      // An earlier page discards its pre-consent events on consent
+      const earlierPageQueue = new RetryQueue(
+        'test',
+        {},
+        jest.fn(),
+        defaultStoreManager,
+        undefined,
+        defaultLogger,
+      );
+      earlierPageQueue.schedule = schedule;
+      earlierPageQueue.bufferPreConsent();
+      earlierPageQueue.savePreConsentDiscard(true);
+      earlierPageQueue.clear();
+      earlierPageQueue.start();
+      earlierPageQueue.stop();
+
+      queue.start();
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimeout);
+      waitForReclaim();
+      jest.advanceTimersByTime(100);
+
+      expect(queue.processQueueCb).not.toHaveBeenCalled();
+      expect(abandoned.get(QueueStatuses.QUEUE)).toBeNull();
+      expect(abandoned.get(QueueStatuses.PRE_CONSENT_ACK)).toBeNull();
+    });
+
+    it('should save the discard choice only while holding pre-consent items', () => {
+      const getSavedChoice = () => defaultLocalStorage.getItem('test.preConsent.discard');
+
+      queue.savePreConsentDiscard(true);
+      expect(getSavedChoice()).toBeNull();
+
+      queue.bufferPreConsent();
+      queue.savePreConsentDiscard(true);
+      expect(getSavedChoice()).toBe(true);
+    });
+
+    it('should move abandoned pre-consent queues into its own while buffering', () => {
+      const marked = getOtherQueueStore('marked-id');
+      marked.set(QueueStatuses.PRE_CONSENT_ACK, 0);
+      marked.set(QueueStatuses.QUEUE, [getQueueItem('a')]);
+      const unmarked = getOtherQueueStore('unmarked-id');
+      unmarked.set(QueueStatuses.ACK, 0);
+      unmarked.set(QueueStatuses.QUEUE, [getQueueItem('b')]);
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimeout);
+
+      queue.bufferPreConsent();
+      waitForReclaim();
+      jest.advanceTimersByTime(100);
+
+      expect(queue.processQueueCb).not.toHaveBeenCalled();
+      expect(queue.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: 'a', reclaimed: true }),
+      ]);
+      expect(marked.get(QueueStatuses.QUEUE)).toBeNull();
+      expect(unmarked.get(QueueStatuses.QUEUE)).toEqual([getQueueItem('b')]);
+    });
+
+    it('should keep the batches it forms from moved pending items while buffering', () => {
+      const batchingQueue = new RetryQueue(
+        'test',
+        { batch: { enabled: true, maxItems: 2 } },
+        jest.fn(),
+        defaultStoreManager,
+        undefined,
+        defaultLogger,
+      );
+      batchingQueue.schedule = schedule;
+      const marked = getOtherQueueStore('marked-id');
+      marked.set(QueueStatuses.PRE_CONSENT_ACK, 0);
+      marked.set(QueueStatuses.BATCH_QUEUE, [
+        { ...getQueueItem('a'), id: 'a-id' },
+        { ...getQueueItem('b'), id: 'b-id' },
+      ]);
+      jest.advanceTimersByTime(batchingQueue.timeouts.reclaimTimeout);
+
+      batchingQueue.bufferPreConsent();
+      jest.advanceTimersByTime(
+        batchingQueue.timeouts.reclaimTimer + batchingQueue.timeouts.reclaimWait * 2,
+      );
+
+      expect(batchingQueue.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: ['a', 'b'], type: 'Batch' }),
+      ]);
+      batchingQueue.stop();
+    });
+
+    it('should keep only the newest maxItems items when moving abandoned pre-consent queues', () => {
+      const cappedQueue = new RetryQueue(
+        'test',
+        { maxItems: 2 },
+        jest.fn(),
+        defaultStoreManager,
+        undefined,
+        defaultLogger,
+      );
+      cappedQueue.schedule = schedule;
+      const marked = getOtherQueueStore('marked-id');
+      marked.set(QueueStatuses.PRE_CONSENT_ACK, 0);
+      marked.set(QueueStatuses.QUEUE, [getQueueItem('a'), getQueueItem('b'), getQueueItem('c')]);
+      jest.advanceTimersByTime(cappedQueue.timeouts.reclaimTimeout);
+
+      cappedQueue.bufferPreConsent();
+      jest.advanceTimersByTime(
+        cappedQueue.timeouts.reclaimTimer + cappedQueue.timeouts.reclaimWait * 2,
+      );
+
+      expect(cappedQueue.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: 'b' }),
+        expect.objectContaining({ item: 'c' }),
+      ]);
+      cappedQueue.stop();
+    });
+
+    it('should remove day-old queues that have neither an ack nor a pre-consent mark', () => {
+      // A queue just created on another page has no ack yet and no items to tell its age
+      const old = getOtherQueueStore('old-id');
+      old.set(QueueStatuses.QUEUE, [getQueueItem('a')]);
+      old.set(QueueStatuses.IN_PROGRESS, {});
+      old.set(QueueStatuses.BATCH_QUEUE, []);
+      const empty = getOtherQueueStore('empty-id');
+      empty.set(QueueStatuses.QUEUE, []);
+      jest.advanceTimersByTime(DEFAULT_UNACKED_QUEUE_TIMEOUT_MS);
+      const recent = getOtherQueueStore('recent-id');
+      recent.set(QueueStatuses.QUEUE, [getQueueItem('b', schedule.now())]);
+
+      queue.start();
+      jest.advanceTimersByTime(100);
+
+      expect(queue.processQueueCb).not.toHaveBeenCalled();
+      expect(old.get(QueueStatuses.QUEUE)).toBeNull();
+      expect(old.get(QueueStatuses.IN_PROGRESS)).toBeNull();
+      expect(old.get(QueueStatuses.BATCH_QUEUE)).toBeNull();
+      expect(empty.get(QueueStatuses.QUEUE)).toEqual([]);
+      expect(recent.get(QueueStatuses.QUEUE)).toEqual([getQueueItem('b', schedule.now() - 100)]);
     });
   });
 });

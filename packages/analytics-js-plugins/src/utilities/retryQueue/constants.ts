@@ -10,6 +10,8 @@ const DEFAULT_ACK_TIMER_MS = 1000;
 const DEFAULT_RECLAIM_TIMER_MS = 3000;
 const DEFAULT_RECLAIM_TIMEOUT_MS = 10000;
 const DEFAULT_RECLAIM_WAIT_MS = 500;
+// Age after which a queue with neither an ack nor a pre-consent mark, left by older SDK versions, is removed
+const DEFAULT_UNACKED_QUEUE_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const MIN_TIMER_SCALE_FACTOR = 1;
 const MAX_TIMER_SCALE_FACTOR = 10;
 
@@ -19,6 +21,10 @@ const DEFAULT_BATCH_FLUSH_INTERVAL_MS = 60 * 1000; // 1 minutes
 
 const BATCH_QUEUE_ITEM_TYPE = 'Batch';
 const SINGLE_QUEUE_ITEM_TYPE = 'Single';
+
+// Store shared by the queues of all pages to keep the last consent choice on pre-consent events
+const PRE_CONSENT_STORE_ID = 'preConsent';
+const PRE_CONSENT_DISCARD_KEY = 'discard';
 
 export {
   DEFAULT_MIN_RETRY_DELAY_MS,
@@ -31,6 +37,7 @@ export {
   DEFAULT_RECLAIM_TIMER_MS,
   DEFAULT_RECLAIM_TIMEOUT_MS,
   DEFAULT_RECLAIM_WAIT_MS,
+  DEFAULT_UNACKED_QUEUE_TIMEOUT_MS,
   DEFAULT_MAX_BATCH_SIZE_BYTES,
   DEFAULT_MAX_BATCH_ITEMS,
   DEFAULT_BATCH_FLUSH_INTERVAL_MS,
@@ -38,4 +45,6 @@ export {
   MAX_TIMER_SCALE_FACTOR,
   BATCH_QUEUE_ITEM_TYPE,
   SINGLE_QUEUE_ITEM_TYPE,
+  PRE_CONSENT_STORE_ID,
+  PRE_CONSENT_DISCARD_KEY,
 };
