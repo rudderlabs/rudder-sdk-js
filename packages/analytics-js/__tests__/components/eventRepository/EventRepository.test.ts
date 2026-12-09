@@ -621,6 +621,19 @@ describe('EventRepository', () => {
           expect(event.context.consentManagement).toEqual(preConsentConsentManagement);
         });
       });
+
+      it('should not add consent data to buffered events created without it', () => {
+        state.consents.preConsent.value = { enabled: true, events: { delivery: 'buffer' } };
+        const eventWithoutConsentData = { type: 'track', event: 'no-consent', context: {} };
+        storageEntries.queue = [{ type: 'Single', item: { event: eventWithoutConsentData } }];
+        delete storageEntries.batchQueue;
+
+        initRepositoryAndGiveConsent();
+
+        expect(eventWithoutConsentData.context).toEqual({});
+        expect(storageEntries).not.toHaveProperty('batchQueue');
+        expect(mockStoredDataplaneEventsQueue.start).toHaveBeenCalled();
+      });
     });
   });
 });

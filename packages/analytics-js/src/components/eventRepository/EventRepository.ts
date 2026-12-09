@@ -159,16 +159,16 @@ class EventRepository implements IEventRepository {
     const consentManagement = getConsentManagementContext();
 
     [QueueStatuses.QUEUE, QueueStatuses.BATCH_QUEUE].forEach(entryName => {
-      const queueItems = this.dataplaneEventsQueue?.getStorageEntry?.(entryName);
-      if (!Array.isArray(queueItems) || queueItems.length === 0) {
+      const queueItems = this.dataplaneEventsQueue?.getStorageEntry(entryName);
+      if (!Array.isArray(queueItems)) {
         return;
       }
 
       queueItems.forEach(queueItem => {
         // A batch item holds the data of several events
         const itemsData = Array.isArray(queueItem.item) ? queueItem.item : [queueItem.item];
-        itemsData.forEach((itemData: { event?: RudderEvent }) => {
-          if (itemData?.event?.context?.consentManagement) {
+        itemsData.forEach((itemData: { event: RudderEvent }) => {
+          if (itemData.event.context.consentManagement) {
             itemData.event.context.consentManagement = clone(
               consentManagement,
             ) as ConsentManagement;
