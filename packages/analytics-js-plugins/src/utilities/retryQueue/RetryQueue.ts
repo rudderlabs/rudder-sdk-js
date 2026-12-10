@@ -32,11 +32,14 @@ import {
   DEFAULT_RECLAIM_TIMER_MS,
   DEFAULT_RECLAIM_TIMEOUT_MS,
   DEFAULT_RECLAIM_WAIT_MS,
+  DEFAULT_UNACKED_QUEUE_TIMEOUT_MS,
   DEFAULT_BATCH_FLUSH_INTERVAL_MS,
   MIN_TIMER_SCALE_FACTOR,
   MAX_TIMER_SCALE_FACTOR,
   SINGLE_QUEUE_ITEM_TYPE,
   BATCH_QUEUE_ITEM_TYPE,
+  PRE_CONSENT_STORE_ID,
+  PRE_CONSENT_DISCARD_KEY,
 } from './constants';
 import {
   generateUUID,
@@ -80,6 +83,11 @@ class RetryQueue implements IQueue<QueueItemData> {
   reclaimStartVal?: Nullable<string>;
   reclaimEndVal?: Nullable<string>;
   isPageAccessible: boolean;
+  // Whether the queue holds its items until consent, marked as pre-consent for other pages
+  preConsent: boolean;
+  preConsentStore: IStore;
+  // Set by the SDK to update the pre-consent items of other pages before they are sent
+  preConsentItemsUpdater?: (queueItems: QueueItem<QueueItemData>[]) => void;
 
   /**
    * Constructs a RetryQueue backed by localStorage
@@ -155,6 +163,16 @@ class RetryQueue implements IQueue<QueueItemData> {
       logger: this.storeManager.logger,
     });
     this.setDefaultQueueEntries();
+
+    this.preConsent = false;
+    this.preConsentStore = this.storeManager.setStore({
+      id: PRE_CONSENT_STORE_ID,
+      name: this.name,
+      validKeys: { PRE_CONSENT_DISCARD: PRE_CONSENT_DISCARD_KEY },
+      type: storageType,
+      errorHandler: this.storeManager.errorHandler,
+      logger: this.storeManager.logger,
+    });
 
     // bind recurring tasks for ease of use
     this.ack = this.ack.bind(this);
@@ -239,8 +257,13 @@ class RetryQueue implements IQueue<QueueItemData> {
    * Starts processing the queue
    */
   start() {
-    if (this.scheduleTimeoutActive) {
+    if (this.scheduleTimeoutActive || this.preConsent) {
       this.stop();
+    }
+
+    if (this.preConsent) {
+      this.preConsent = false;
+      this.setStorageEntry(QueueStatuses.PRE_CONSENT_ACK, null);
     }
 
     const runningQueueIds = runningQueueIdsByName.get(this.name) ?? new Set<string>();
@@ -256,6 +279,27 @@ class RetryQueue implements IQueue<QueueItemData> {
     this.ack();
     this.checkReclaim();
     this.processHead();
+  }
+
+  /**
+   * Holds the items until start(), marked as pre-consent so that other pages handle them
+   * per the consent given later. Meanwhile, moves in the items of abandoned pre-consent queues
+   */
+  bufferPreConsent() {
+    this.preConsent = true;
+    this.ack();
+    this.checkReclaim();
+  }
+
+  /**
+   * Saves whether the pre-consent items are discarded on consent. Later pages apply it
+   * to the pre-consent queues they reclaim once they have consent
+   * @param discard Whether pre-consent items are discarded
+   */
+  savePreConsentDiscard(discard: boolean) {
+    if (this.preConsent) {
+      this.preConsentStore.set(PRE_CONSENT_DISCARD_KEY, discard);
+    }
   }
 
   /**
@@ -694,7 +738,10 @@ class RetryQueue implements IQueue<QueueItemData> {
 
   // Ack continuously to prevent other tabs from claiming our queue
   ack() {
-    this.setStorageEntry(QueueStatuses.ACK, this.schedule.now());
+    this.setStorageEntry(
+      this.preConsent ? QueueStatuses.PRE_CONSENT_ACK : QueueStatuses.ACK,
+      this.schedule.now(),
+    );
 
     if (this.reclaimStartVal != null) {
       this.reclaimStartVal = null;
@@ -716,7 +763,7 @@ class RetryQueue implements IQueue<QueueItemData> {
    * fresh one: a quota error during the handshake swaps that handle to the
    * in-memory engine, and a new localStorage store would find nothing.
    */
-  reclaim(other: IStore) {
+  reclaim(other: IStore, isPreConsent = false) {
     const our = {
       queue: (this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[],
     };
@@ -726,6 +773,16 @@ class RetryQueue implements IQueue<QueueItemData> {
       queue: (other.get(QueueStatuses.QUEUE) ?? []) as QueueItem[],
     };
     const trackMessageIds: string[] = [];
+
+    // Once consent is given, the items held before consent on another page follow the last consent choice
+    if (isPreConsent && !this.preConsent) {
+      if (this.preConsentStore.get(PRE_CONSENT_DISCARD_KEY) === true) {
+        this.clearQueueEntries(other, 1);
+        return;
+      }
+
+      this.preConsentItemsUpdater?.([...their.queue, ...their.batchQueue]);
+    }
 
     const addConcatQueue = (
       queue: QueueItem[] | Record<string, any> | null,
@@ -745,7 +802,8 @@ class RetryQueue implements IQueue<QueueItemData> {
           our.queue.push({
             item: el.item,
             attemptNumber: el.attemptNumber + incrementAttemptNumberBy,
-            time: this.schedule.now(),
+            // While buffering, items keep their creation time so that the cap drops the oldest events
+            time: this.preConsent ? el.time : this.schedule.now(),
             id,
             type: el.type ?? type,
             firstAttemptedAt: el.firstAttemptedAt,
@@ -769,13 +827,14 @@ class RetryQueue implements IQueue<QueueItemData> {
     addConcatQueue(their.queue, 0);
 
     // Process batch queue items
+    const theirBatchQueueItems: QueueItem[] = [];
     if (this.batch.enabled) {
       their.batchQueue.forEach((el: QueueItem) => {
         const id = el.id ?? generateUUID();
         if (trackMessageIds.includes(id)) {
           // duplicated event
         } else {
-          this.enqueue({
+          theirBatchQueueItems.push({
             ...el,
             id,
             retryReason: el.retryReason,
@@ -797,13 +856,23 @@ class RetryQueue implements IQueue<QueueItemData> {
 
     our.queue.sort(sortByTime);
 
+    // Pre-consent items of abandoned pages pile up until consent
+    if (this.preConsent) {
+      our.queue = our.queue.slice(-this.maxItems);
+    }
+
     this.setStorageEntry(QueueStatuses.QUEUE, our.queue);
+
+    // Enqueued after the write above, which would otherwise overwrite the batches they form
+    theirBatchQueueItems.forEach(queueItem => this.enqueue(queueItem));
 
     // remove all keys one by on next tick to avoid NS_ERROR_STORAGE_BUSY error
     this.clearQueueEntries(other, 1);
 
     // process the new items we claimed
-    this.processHead();
+    if (this.scheduleTimeoutActive) {
+      this.processHead();
+    }
   }
 
   clearQueueEntries(other: IStore, localStorageBackoff: number) {
@@ -846,7 +915,7 @@ class RetryQueue implements IQueue<QueueItemData> {
   }
 
   checkReclaim() {
-    const createReclaimStartTask = (store: IStore) => () => {
+    const createReclaimStartTask = (store: IStore, ackEntry: string) => () => {
       if (store.get(QueueStatuses.RECLAIM_END) !== this.id) {
         return;
       }
@@ -855,9 +924,9 @@ class RetryQueue implements IQueue<QueueItemData> {
         return;
       }
 
-      this.reclaim(store);
+      this.reclaim(store, ackEntry === QueueStatuses.PRE_CONSENT_ACK);
     };
-    const createReclaimEndTask = (store: IStore) => () => {
+    const createReclaimEndTask = (store: IStore, ackEntry: string) => () => {
       if (store.get(QueueStatuses.RECLAIM_START) !== this.id) {
         return;
       }
@@ -865,23 +934,38 @@ class RetryQueue implements IQueue<QueueItemData> {
       store.set(QueueStatuses.RECLAIM_END, this.id);
 
       this.schedule.run(
-        createReclaimStartTask(store),
+        createReclaimStartTask(store, ackEntry),
         this.timeouts.reclaimWait,
         ScheduleModes.ABANDON,
       );
     };
-    const tryReclaim = (store: IStore) => {
+    const tryReclaim = (store: IStore, ackEntry: string) => {
       store.set(QueueStatuses.RECLAIM_START, this.id);
-      store.set(QueueStatuses.ACK, this.schedule.now());
+      // Older SDKs reclaim only queues with an ack, so a pre-consent queue keeps its own entry
+      store.set(ackEntry, this.schedule.now());
 
       this.schedule.run(
-        createReclaimEndTask(store),
+        createReclaimEndTask(store, ackEntry),
         this.timeouts.reclaimWait,
         ScheduleModes.ABANDON,
       );
     };
-    const findOtherQueues = (name: string): IStore[] => {
-      const res: IStore[] = [];
+    const getOtherQueueStore = (id: string): IStore =>
+      this.storeManager.setStore({
+        id,
+        name: this.name,
+        validKeys: QueueStatuses,
+        type: LOCAL_STORAGE,
+        // This store stands in for another queue's entries. If its storage is
+        // full it must keep them where they are: moving them to memory drops
+        // the durable copy, and an abandoned handshake then loses them for good.
+        noSwapOnQuota: true,
+        errorHandler: this.storeManager.errorHandler,
+        logger: this.storeManager.logger,
+      });
+    const findOtherQueues = (name: string) => {
+      const ackEntries: Record<string, string> = {};
+      const queueIds: string[] = [];
       const storageEngine = this.store.getOriginalEngine();
       let storageKeys = [];
       // 'keys' API is not supported by all the core SDK versions
@@ -898,40 +982,56 @@ class RetryQueue implements IQueue<QueueItemData> {
       }
 
       storageKeys.forEach((k: string) => {
-        const keyParts: string[] = k ? k.split('.') : [];
+        const [queueName, id, entry] = k ? k.split('.') : [];
 
-        if (
-          keyParts.length >= 3 &&
-          keyParts[0] === name &&
-          keyParts[1] !== this.id &&
-          keyParts[2] === QueueStatuses.ACK
-        ) {
-          res.push(
-            this.storeManager.setStore({
-              id: keyParts[1] as string,
-              name,
-              validKeys: QueueStatuses,
-              type: LOCAL_STORAGE,
-              // This store stands in for another queue's entries. If its storage is
-              // full it must keep them where they are: moving them to memory drops
-              // the durable copy, and an abandoned handshake then loses them for good.
-              noSwapOnQuota: true,
-              errorHandler: this.storeManager.errorHandler,
-              logger: this.storeManager.logger,
-            }),
-          );
+        if (queueName !== name || !id || id === this.id) {
+          return;
+        }
+
+        if (entry === QueueStatuses.QUEUE) {
+          queueIds.push(id);
+        }
+
+        if (entry === QueueStatuses.ACK || entry === QueueStatuses.PRE_CONSENT_ACK) {
+          ackEntries[id] = entry;
         }
       });
 
-      return res;
+      return { ackEntries, unackedIds: queueIds.filter(id => !ackEntries[id]) };
     };
 
-    findOtherQueues(this.name).forEach(store => {
-      if (this.schedule.now() - store.get(QueueStatuses.ACK) < this.timeouts.reclaimTimeout) {
+    const { ackEntries, unackedIds } = findOtherQueues(this.name);
+
+    Object.keys(ackEntries).forEach(id => {
+      const ackEntry = ackEntries[id] as string;
+      // Until consent, only the items of other pre-consent queues are moved in
+      if (this.preConsent && ackEntry !== QueueStatuses.PRE_CONSENT_ACK) {
         return;
       }
 
-      tryReclaim(store);
+      const store = getOtherQueueStore(id);
+      if (this.schedule.now() - store.get(ackEntry) < this.timeouts.reclaimTimeout) {
+        return;
+      }
+
+      tryReclaim(store, ackEntry);
+    });
+
+    // Older SDK versions left the queues held until consent without an ack
+    unackedIds.forEach(id => {
+      const store = getOtherQueueStore(id);
+      const items: QueueItem[] = [
+        ...(store.get(QueueStatuses.QUEUE) ?? []),
+        ...(store.get(QueueStatuses.BATCH_QUEUE) ?? []),
+      ];
+      const lastItemTime = Math.max(...items.map(item => item.time));
+      // An empty one may be another page's queue that has yet to ack
+      if (
+        items.length > 0 &&
+        this.schedule.now() - lastItemTime >= DEFAULT_UNACKED_QUEUE_TIMEOUT_MS
+      ) {
+        this.clearQueueEntries(store, 1);
+      }
     });
 
     this.schedule.run(this.checkReclaim, this.timeouts.reclaimTimer, ScheduleModes.RESCHEDULE);

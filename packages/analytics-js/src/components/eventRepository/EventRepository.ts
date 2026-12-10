@@ -18,7 +18,7 @@ import {
   DMT_EXT_POINT_PREFIX,
   DATA_PLANE_EVENT_EXT_POINT,
 } from './constants';
-import { getFinalEvent, shouldBufferEventsForPreConsent } from './utils';
+import { getFinalEvent, shouldBufferEventsForPreConsent, stampConsentOnQueueItems } from './utils';
 import { safelyInvokeCallback } from '../utilities/callbacks';
 
 /**
@@ -68,6 +68,11 @@ class EventRepository implements IEventRepository {
       this.logger,
     );
 
+    if (this.dataplaneEventsQueue) {
+      // Pre-consent events of other pages reclaimed after consent take this page's consent data
+      this.dataplaneEventsQueue.preConsentItemsUpdater = stampConsentOnQueueItems;
+    }
+
     this.dmtEventsQueue = this.pluginsManager.invokeSingle(
       `${DMT_EXT_POINT_PREFIX}.init`,
       state,
@@ -97,6 +102,9 @@ class EventRepository implements IEventRepository {
     });
 
     const bufferEventsBeforeConsent = shouldBufferEventsForPreConsent(state);
+    if (bufferEventsBeforeConsent) {
+      this.dataplaneEventsQueue?.bufferPreConsent();
+    }
 
     // Start the queue processing only when the destinations are ready or hybrid mode destinations exist
     // However, events will be enqueued for now.
@@ -138,6 +146,9 @@ class EventRepository implements IEventRepository {
 
   resume() {
     if (this.dataplaneEventsQueue?.scheduleTimeoutActive !== true) {
+      this.dataplaneEventsQueue?.savePreConsentDiscard(
+        state.consents.postConsent.value.discardPreConsentEvents === true,
+      );
       if (state.consents.postConsent.value.discardPreConsentEvents) {
         this.dataplaneEventsQueue?.clear();
         this.destinationsEventsQueue?.clear();
