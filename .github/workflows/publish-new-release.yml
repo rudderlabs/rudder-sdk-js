@@ -81,6 +81,7 @@ jobs:
             registry.npmjs.org:443
             nodejs.org:443
             slack.com:443
+            cloud.nx.app:443
 
       - name: Generate GitHub App Token
         id: generate-token
