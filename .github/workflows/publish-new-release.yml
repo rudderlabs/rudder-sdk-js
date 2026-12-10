@@ -70,10 +70,18 @@ jobs:
       github.event.pull_request.merged == true
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
+      - name: Harden the runner (Block unlisted outbound calls)
         uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: |
+            github.com:443
+            api.github.com:443
+            *.actions.githubusercontent.com:443
+            registry.npmjs.org:443
+            nodejs.org:443
+            slack.com:443
+            cloud.nx.app:443
 
       - name: Generate GitHub App Token
         id: generate-token
@@ -169,7 +177,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: '.nvmrc'
-          cache: 'npm'
 
       - name: Setup workspace
         env:
