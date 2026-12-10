@@ -20,6 +20,9 @@ export type TransformationQueueItemData = {
   token: Nullable<string>;
 };
 
+export type TransformationRetryQueueItemData =
+  TransformationQueueItemData | TransformationQueueItemData[];
+
 export type TransformedEvent = RudderEvent | null | Record<string, never> | unknown;
 
 export type TransformedPayload = {

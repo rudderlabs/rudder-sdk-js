@@ -7,7 +7,10 @@ import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger
 import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
 import { resetState, state } from '../../__mocks__/state';
 import {
+  getNormalizedTransformationQueueOptions,
+  createBatchPayload,
   createPayload,
+  sendTransformedBatchToDestinations,
   sendTransformedEventToDestinations,
   logOncePerDestination,
   getDestinationId,
@@ -1251,6 +1254,434 @@ describe('Device Mode Transformation Utilities', () => {
 
       const result = getDestinationId(destination);
       expect(result).toBe('dest1');
+    });
+  });
+
+  describe('getNormalizedTransformationQueueOptions', () => {
+    it('should disable batching by default when options are missing or empty', () => {
+      expect(getNormalizedTransformationQueueOptions()).toEqual({
+        minRetryDelay: 500,
+        backoffFactor: 2,
+        maxAttempts: 3,
+      });
+      expect(getNormalizedTransformationQueueOptions({})).toEqual({
+        minRetryDelay: 500,
+        backoffFactor: 2,
+        maxAttempts: 3,
+      });
+      expect(getNormalizedTransformationQueueOptions({ batch: { enabled: false } })).toEqual({
+        minRetryDelay: 500,
+        backoffFactor: 2,
+        maxAttempts: 3,
+      });
+    });
+
+    it('should apply DMT batching defaults when enabled without overrides', () => {
+      expect(getNormalizedTransformationQueueOptions({ batch: { enabled: true } })).toEqual({
+        minRetryDelay: 500,
+        backoffFactor: 2,
+        maxAttempts: 3,
+        batch: {
+          enabled: true,
+          maxItems: 12,
+          flushInterval: 1000,
+        },
+      });
+    });
+
+    it('should accept valid custom batch options', () => {
+      expect(
+        getNormalizedTransformationQueueOptions({
+          batch: {
+            enabled: true,
+            maxItems: 20,
+            flushInterval: 500,
+            maxSize: 64 * 1024,
+          },
+        }),
+      ).toEqual({
+        minRetryDelay: 500,
+        backoffFactor: 2,
+        maxAttempts: 3,
+        batch: {
+          enabled: true,
+          maxItems: 20,
+          flushInterval: 500,
+          maxSize: 64 * 1024,
+        },
+      });
+    });
+
+    it('should fall back to defaults for invalid numeric batch options', () => {
+      expect(
+        getNormalizedTransformationQueueOptions({
+          batch: {
+            enabled: true,
+            maxItems: 0,
+            flushInterval: -100,
+            maxSize: Number.NaN,
+          },
+        }),
+      ).toEqual({
+        minRetryDelay: 500,
+        backoffFactor: 2,
+        maxAttempts: 3,
+        batch: {
+          enabled: true,
+          maxItems: 12,
+          flushInterval: 1000,
+        },
+      });
+
+      expect(
+        getNormalizedTransformationQueueOptions({
+          batch: {
+            enabled: true,
+            maxItems: 2.5,
+            flushInterval: Number.POSITIVE_INFINITY,
+            maxSize: -1,
+          },
+        }),
+      ).toEqual({
+        minRetryDelay: 500,
+        backoffFactor: 2,
+        maxAttempts: 3,
+        batch: {
+          enabled: true,
+          maxItems: 12,
+          flushInterval: 1000,
+        },
+      });
+    });
+  });
+
+  describe('createBatchPayload', () => {
+    it('should assign sequential 1-based orderNo values and preserve per-event destinations', () => {
+      const event2 = { ...sampleEvent, messageId: 'message456', event: 'Event 2' };
+      const payload = createBatchPayload([
+        { event: sampleEvent, destinationIds: ['dest1', 'dest2'], token: 'tok1' },
+        { event: event2, destinationIds: ['dest2'], token: 'tok1' },
+      ]);
+
+      expect(payload).toEqual({
+        metadata: {
+          'Custom-Authorization': 'tok1',
+        },
+        batch: [
+          { orderNo: 1, destinationIds: ['dest1', 'dest2'], event: sampleEvent },
+          { orderNo: 2, destinationIds: ['dest2'], event: event2 },
+        ],
+      });
+    });
+
+    it('should handle an empty items list with null token', () => {
+      expect(createBatchPayload([])).toEqual({
+        metadata: {
+          'Custom-Authorization': null,
+        },
+        batch: [],
+      });
+    });
+  });
+
+  describe('sendTransformedBatchToDestinations', () => {
+    const event1 = { ...sampleEvent, messageId: 'msg-1', event: 'Event 1' };
+    const event2 = { ...sampleEvent, messageId: 'msg-2', event: 'Event 2' };
+    const event3 = { ...sampleEvent, messageId: 'msg-3', event: 'Event 3' };
+
+    beforeEach(() => {
+      mockPluginsManager.invokeSingle = jest.fn();
+    });
+
+    it('should deliver transformed events per destination for a multi-event batch', () => {
+      const tEvent1 = { ...event1, transformed: true };
+      const tEvent2 = { ...event2, transformed: true };
+      const batchEntries = [
+        { orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 },
+        { orderNo: 2, destinationIds: ['dest2'], event: event2 },
+      ];
+      const response = {
+        transformedBatch: [
+          {
+            id: 'dest1',
+            payload: [{ orderNo: 1, status: '200', event: tEvent1 }],
+          },
+          {
+            id: 'dest2',
+            payload: [
+              { orderNo: 1, status: '200', event: tEvent1 },
+              { orderNo: 2, status: '200', event: tEvent2 },
+            ],
+          },
+        ],
+      };
+
+      sendTransformedBatchToDestinations(
+        mockState,
+        mockPluginsManager,
+        batchEntries,
+        JSON.stringify(response),
+        200,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(3);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledWith(
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent1,
+        mockDestinations[0],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledWith(
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent1,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledWith(
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent2,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+
+    it('should apply per-event fallback by orderNo when one event fails in a batch', () => {
+      const tEvent1 = { ...event1, transformed: true };
+      const tEvent3 = { ...event3, transformed: true };
+      const batchEntries = [
+        { orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 },
+        { orderNo: 2, destinationIds: ['dest1', 'dest2'], event: event2 },
+        { orderNo: 3, destinationIds: ['dest1', 'dest2'], event: event3 },
+      ];
+      const response = {
+        transformedBatch: [
+          {
+            // dest1 has propagateEventsUntransformedOnError=false -> drop failed event 2
+            id: 'dest1',
+            payload: [
+              { orderNo: 1, status: '200', event: tEvent1 },
+              { orderNo: 2, status: '400', event: null },
+              { orderNo: 3, status: '200', event: tEvent3 },
+            ],
+          },
+          {
+            // dest2 has propagateEventsUntransformedOnError=true -> send original event 2
+            id: 'dest2',
+            payload: [
+              { orderNo: 1, status: '200', event: tEvent1 },
+              { orderNo: 2, status: '400', event: null },
+              { orderNo: 3, status: '200', event: tEvent3 },
+            ],
+          },
+        ],
+      };
+
+      sendTransformedBatchToDestinations(
+        mockState,
+        mockPluginsManager,
+        batchEntries,
+        JSON.stringify(response),
+        200,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      // dest1 gets tEvent1 and tEvent3 (event2 dropped); dest2 gets tEvent1, original event2, and tEvent3
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(5);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        1,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent1,
+        mockDestinations[0],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        2,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent3,
+        mockDestinations[0],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        3,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent1,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        4,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event2,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        5,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent3,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+
+    it('should fall back for the whole batch per destination when transformBatch error returns unmatched orderNo 0', () => {
+      const batchEntries = [
+        { orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 },
+        { orderNo: 2, destinationIds: ['dest2'], event: event2 },
+      ];
+      const response = {
+        transformedBatch: [
+          {
+            // dest1 has propagateEventsUntransformedOnError=false -> drops event1
+            id: 'dest1',
+            payload: [{ orderNo: 0, status: '400', event: null }],
+          },
+          {
+            // dest2 has propagateEventsUntransformedOnError=true -> falls back for both event1 and event2 once
+            id: 'dest2',
+            payload: [
+              { orderNo: 0, status: '400', event: null },
+              { orderNo: 0, status: '400', event: null },
+            ],
+          },
+        ],
+      };
+
+      sendTransformedBatchToDestinations(
+        mockState,
+        mockPluginsManager,
+        batchEntries,
+        JSON.stringify(response),
+        200,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        1,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event1,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        2,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event2,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+
+    it('should deliver all transformed events when transformBatch succeeds with orderNo 0', () => {
+      const tEvent1 = { ...event1, transformed: true };
+      const tEvent2 = { ...event2, transformed: true };
+      const batchEntries = [
+        { orderNo: 1, destinationIds: ['dest1'], event: event1 },
+        { orderNo: 2, destinationIds: ['dest1'], event: event2 },
+      ];
+      const response = {
+        transformedBatch: [
+          {
+            id: 'dest1',
+            payload: [
+              { orderNo: 0, status: '200', event: tEvent1 },
+              { orderNo: 0, status: '200', event: tEvent2 },
+            ],
+          },
+        ],
+      };
+
+      sendTransformedBatchToDestinations(
+        mockState,
+        mockPluginsManager,
+        batchEntries,
+        JSON.stringify(response),
+        200,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
+    });
+
+    it('should apply whole-batch fallback only for targeted events on HTTP 400 and HTTP 404', () => {
+      const batchEntries = [
+        { orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 },
+        { orderNo: 2, destinationIds: ['dest2'], event: event2 },
+      ];
+
+      // HTTP 400 (malformed event fails entire request)
+      sendTransformedBatchToDestinations(
+        mockState,
+        mockPluginsManager,
+        batchEntries,
+        'Bad Request',
+        400,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      // dest1 drops; dest2 propagates event1 and event2
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        1,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event1,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        2,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event2,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      jest.clearAllMocks();
+
+      // HTTP 404 (access denied -> all targeted events go out untransformed)
+      sendTransformedBatchToDestinations(
+        mockState,
+        mockPluginsManager,
+        batchEntries,
+        'Not Found',
+        404,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      // dest1 gets only event1; dest2 gets event1 and event2
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(3);
     });
   });
 });
