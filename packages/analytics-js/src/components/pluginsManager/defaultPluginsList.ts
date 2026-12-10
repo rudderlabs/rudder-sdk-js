@@ -4,6 +4,7 @@ import type { PluginName } from '@rudderstack/analytics-js-common/types/PluginsM
  * Plugins to be loaded in the plugins loadOption is not defined
  */
 const allOptionalPlugins: PluginName[] = [
+  'AgentEvidence',
   'BeaconQueue',
   'CustomConsentManager',
   'DeviceModeDestinations',

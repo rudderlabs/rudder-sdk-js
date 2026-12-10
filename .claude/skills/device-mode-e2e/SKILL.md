@@ -156,7 +156,7 @@ cd packages/analytics-js && npm run start:modern:no-open
 # 2) integrations → http://localhost:3005  (bundles under /cdn/<variant>/js-integrations/)
 cd packages/analytics-js-integrations && npm run start:modern
 
-# 3) plugins    → http://localhost:3002  (rsa-plugins.js under /cdn/<variant>/plugins/)
+# 3) plugins    → http://localhost:3002  (rsa-plugins-remote-<Plugin>.min.js under /cdn/<variant>/plugins/)
 cd packages/analytics-js-plugins && npm run start:modern
 ```
 
@@ -195,7 +195,7 @@ Poll until all three bundles return 200 before running:
 for url in \
   http://localhost:3001/cdn/modern/iife/rsa.min.js \
   http://localhost:3005/cdn/modern/js-integrations/<Integration>.min.js \
-  http://localhost:3002/cdn/modern/plugins/rsa-plugins.js ; do
+  http://localhost:3002/cdn/modern/plugins/rsa-plugins-remote-DeviceModeDestinations.min.js ; do
   until curl -sf -o /dev/null "$url"; do echo "waiting: $url"; sleep 3; done
 done
 echo "all servers ready"
@@ -421,7 +421,7 @@ the same property.
 
 - **`integration bundle loaded: FAIL` / no bundle requested at all** — usually the **plugins** server
   is missing or `pluginsSDKBaseURL` is unset (see step 2's "Why"): the device-mode-destinations plugin
-  never loads, so no integration is requested. Confirm `<pluginsSDKBaseURL>/rsa-plugins.js` and
+  never loads, so no integration is requested. Confirm `<pluginsSDKBaseURL>/rsa-plugins-remote-DeviceModeDestinations.min.js` and
   `<destSDKBaseURL>/<Integration>.min.js` both return 200. Check `modern` vs `legacy` matches your build.
 - **`sourceConfig fetched: FAIL`** — wrong write key, or a non-default control plane (set `configUrl`).
 - **`DATA sent: FAIL`** — the integration initialized but no data was sent after the events; often the

@@ -1,6 +1,6 @@
 {
   "name": "@rudderstack/analytics-js-plugins",
-  "version": "3.20.0",
+  "version": "3.21.0",
   "private": true,
   "description": "RudderStack JavaScript SDK plugins",
   "main": "dist/npm/modern/cjs/index.cjs",
@@ -96,7 +96,6 @@
   },
   "devDependencies": {
     "@babel/core": "7.29.7",
-    "@originjs/vite-plugin-federation": "1.4.1",
     "@rollup/plugin-alias": "6.0.1",
     "@rollup/plugin-babel": "7.1.0",
     "@rollup/plugin-commonjs": "29.0.3",

@@ -15,7 +15,6 @@ import { DEFAULT_EXTENSIONS } from '@babel/core';
 import del from 'rollup-plugin-delete';
 import dts from 'rollup-plugin-dts';
 import alias from '@rollup/plugin-alias';
-import federation from '@originjs/vite-plugin-federation';
 import * as dotenv from 'dotenv';
 import pkg from './package.json' with { type: 'json' };
 
@@ -30,11 +29,18 @@ const outDirNpm = `${outDirNpmRoot}${variantSubfolder}`;
 const outDirCDN = `${outDirCDNRoot}${variantSubfolder}/plugins`;
 const distName = 'rsa-plugins';
 const modName = 'rudderAnalyticsRemotePlugins';
-const remotePluginsExportsFilename = `${distName}.js`;
+/**
+ * A function that determines the file name of a plugin in the CDN bundle. The SDK imports the
+ * plugins by this name, so it is fixed (also `.min` in unminified builds).
+ * @param {string} pluginKey Key of the plugin in pluginsMap, e.g. `./BeaconQueue`
+ * @returns {string} The file name, e.g. `rsa-plugins-remote-BeaconQueue.min.js`
+ */
+const getRemotePluginFileName = pluginKey => `${distName}-remote-${pluginKey.slice(2)}.min.js`;
 const moduleType = process.env.MODULE_TYPE || 'cdn';
 const isNpmPackageBuild = moduleType === 'npm';
 const isCDNPackageBuild = moduleType === 'cdn';
 const pluginsMap = {
+  './AgentEvidence': './src/agentEvidence/index.ts',
   './BeaconQueue': './src/beaconQueue/index.ts',
   './CustomConsentManager': './src/customConsentManager/index.ts',
   './DeviceModeDestinations': './src/deviceModeDestinations/index.ts',
@@ -121,13 +127,6 @@ export function getDefaultConfig(distName) {
         extensions: [...DEFAULT_EXTENSIONS, '.ts'],
         sourcemap: sourceMapType,
       }),
-      isCDNPackageBuild &&
-        federation({
-          name: modName,
-          filename: remotePluginsExportsFilename,
-          exposes: pluginsMap,
-          remoteType: 'promise',
-        }),
       process.env.UGLIFY === 'true' &&
         terser({
           maxWorkers: 4,
@@ -223,12 +222,27 @@ const buildConfig = () => {
 };
 
 const buildEntries = () => {
-  const outputFiles = isCDNPackageBuild ? outputFilesCdn : outputFilesNpm;
+  // CDN: one ES module per plugin, which the SDK loads with a dynamic import of
+  // `<pluginsCDNPath>/rsa-plugins-remote-<Plugin>.min.js`, next to the index of all plugins
+  const input = isCDNPackageBuild
+    ? {
+        index: 'src/index.ts',
+        ...Object.fromEntries(
+          Object.entries(pluginsMap).map(([key, src]) => [
+            getRemotePluginFileName(key).slice(0, -3),
+            src,
+          ]),
+        ),
+      }
+    : 'src/index.ts';
+  const outputFiles = isCDNPackageBuild
+    ? { ...outputFilesCdn[0], entryFileNames: '[name].js' }
+    : outputFilesNpm;
 
   return [
     {
       ...buildConfig(),
-      input: 'src/index.ts',
+      input,
       output: outputFiles,
     },
     {

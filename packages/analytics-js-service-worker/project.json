@@ -58,9 +58,9 @@
     "github": {
       "executor": "@jscutlery/semver:github",
       "options": {
-        "tag": "@rudderstack/analytics-js-service-worker@3.3.21",
-        "title": "@rudderstack/analytics-js-service-worker@3.3.21",
-        "discussion-category": "@rudderstack/analytics-js-service-worker@3.3.21",
+        "tag": "@rudderstack/analytics-js-service-worker@3.3.22",
+        "title": "@rudderstack/analytics-js-service-worker@3.3.22",
+        "discussion-category": "@rudderstack/analytics-js-service-worker@3.3.22",
         "notesFile": "./packages/analytics-js-service-worker/CHANGELOG_LATEST.md"
       }
     }

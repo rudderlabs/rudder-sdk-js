@@ -1,5 +1,5 @@
-import is from 'is';
-import get from 'get-value';
+import { isDate } from '../../utils/typeChecks';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import sha256 from 'crypto-js/sha256';
 import { NAME, DISPLAY_NAME } from './constants';
 import { isDefined } from '@rudderstack/analytics-js-legacy-utilities/ObjectUtils';
@@ -123,7 +123,7 @@ const buildPayLoad = (
 
     const isProperyWhiteListed = whitelistPiiPropertiesNames.includes(currPropName);
 
-    const isDateProp = dateFields.includes(currPropName) && is.date(currPropValue);
+    const isDateProp = dateFields.includes(currPropName) && isDate(currPropValue);
 
     if (isDateProp) {
       [acc[currPropName]] = currPropValue.toISOString().split('T');

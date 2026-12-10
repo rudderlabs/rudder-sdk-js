@@ -1,4 +1,4 @@
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import {
   NAME,
   DISPLAY_NAME,

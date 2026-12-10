@@ -161,6 +161,15 @@ export type SourceConfigurationOverride = {
 };
 
 /**
+ * Opt-in evidence for agent-traffic classification (AgentEvidence plugin, beta).
+ * A content-free summary of click and key timing and a low-entropy environment block,
+ * attached to data-plane events only. The lite builds do not include the plugin.
+ */
+export type AgentEvidenceOptions = {
+  enabled?: boolean; // defaults to false
+};
+
+/**
  * Represents the options parameter in the load API
  */
 export type LoadOptions = {
@@ -207,6 +216,7 @@ export type LoadOptions = {
   // transport mechanism to be used for sending batched requests
   transportMode?: EventsTransportMode; // Unused for now. This will deprecate the useBeacon and beaconQueueOptions
   consentManagement?: ConsentManagementOptions;
+  agentEvidence?: AgentEvidenceOptions;
   sameDomainCookiesOnly?: boolean;
   externalAnonymousIdCookieName?: string;
   useServerSideCookies?: boolean;

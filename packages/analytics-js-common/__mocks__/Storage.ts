@@ -1,27 +1,21 @@
 import { cookie } from '../src/component-cookie';
 import type { Nullable } from '../src/types/Nullable';
 import type { IStorage } from '../src/types/Store';
-import store from 'storejs';
+import { getLocalStorageItem, getStorageKeys, setLocalStorageItem } from '../src/utilities/storage';
 
 class LocalStorage implements IStorage {
-  keys = () => {
-    return store.keys();
-  };
   isEnabled = true;
-  getItem = (key: string) => {
-    return store.get(key) ?? null;
-  };
-  setItem = (key: string, value: any) => {
-    store.set(key, value);
-  };
-  removeItem = (key: string) => store.remove(key);
-  clear = () => {
-    store.clear();
-  };
-  length = store.len();
-  key = (idx: number): Nullable<string> => {
-    return this.keys()[idx] ?? null;
-  };
+
+  get length() {
+    return window.localStorage.length;
+  }
+
+  keys = () => getStorageKeys(window.localStorage);
+  key = (idx: number) => window.localStorage.key(idx);
+  getItem = (key: string) => getLocalStorageItem(window.localStorage, key);
+  setItem = (key: string, value: unknown) => setLocalStorageItem(window.localStorage, key, value);
+  removeItem = (key: string) => window.localStorage.removeItem(key);
+  clear = () => window.localStorage.clear();
 }
 
 /**

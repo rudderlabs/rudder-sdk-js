@@ -41,6 +41,7 @@ describe('load API options', () => {
   };
 
   const defaultOptionalPluginsList: PluginName[] = [
+    'AgentEvidence',
     'BeaconQueue',
     'CustomConsentManager',
     'DeviceModeDestinations',

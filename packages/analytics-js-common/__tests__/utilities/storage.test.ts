@@ -1,5 +1,11 @@
 import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger';
-import { isStorageQuotaExceeded, isStorageAvailable } from '../../src/utilities/storage';
+import {
+  isStorageQuotaExceeded,
+  isStorageAvailable,
+  setLocalStorageItem,
+  getLocalStorageItem,
+  getStorageKeys,
+} from '../../src/utilities/storage';
 import { IStorage } from '../../src/types/Store';
 
 describe('Storage Utilities', () => {
@@ -138,5 +144,52 @@ describe('Storage Utilities', () => {
 
     // Restore the original document.cookie descriptor
     Object.defineProperty(window, 'localStorage', originalLsDescriptor as PropertyDescriptor);
+  });
+
+  describe('localStorage item helpers', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+      window.localStorage.clear();
+    });
+
+    it('encodes values with JSON, stringifies functions, and ignores empty keys', () => {
+      const fn = () => 'example';
+
+      setLocalStorageItem(window.localStorage, '', 'ignored');
+      setLocalStorageItem(window.localStorage, 'identity', '"anonymous-id"');
+      setLocalStorageItem(window.localStorage, 'payload', { count: 1 });
+      setLocalStorageItem(window.localStorage, 'undefined-value', undefined);
+      setLocalStorageItem(window.localStorage, 'function-value', fn);
+
+      expect(window.localStorage.getItem('')).toBeNull();
+      expect(window.localStorage.getItem('identity')).toBe('"\\"anonymous-id\\""');
+      expect(window.localStorage.getItem('payload')).toBe('{"count":1}');
+      expect(window.localStorage.getItem('undefined-value')).toBe('undefined');
+      expect(window.localStorage.getItem('function-value')).toBe(String(fn));
+    });
+
+    it('decodes stored JSON values, falls back to raw strings, and returns null when missing', () => {
+      window.localStorage.setItem('json-object', '{"event":"test"}');
+      window.localStorage.setItem('json-false', 'false');
+      window.localStorage.setItem('raw-invalid', '{invalid JSON');
+      window.localStorage.setItem('empty', '');
+
+      expect(getLocalStorageItem(window.localStorage, 'json-object')).toEqual({ event: 'test' });
+      expect(getLocalStorageItem(window.localStorage, 'json-false')).toBe(false);
+      expect(getLocalStorageItem(window.localStorage, 'raw-invalid')).toBe('{invalid JSON');
+      expect(getLocalStorageItem(window.localStorage, 'empty')).toBe('');
+      expect(getLocalStorageItem(window.localStorage, 'missing')).toBeNull();
+    });
+
+    it('lists storage keys and skips null entries during enumeration', () => {
+      expect(getStorageKeys(window.localStorage)).toEqual([]);
+
+      window.localStorage.setItem('first', '1');
+      window.localStorage.setItem('second', '2');
+      expect(getStorageKeys(window.localStorage)).toEqual(['first', 'second']);
+
+      jest.spyOn(Storage.prototype, 'key').mockReturnValueOnce('first').mockReturnValueOnce(null);
+      expect(getStorageKeys(window.localStorage)).toEqual(['first']);
+    });
   });
 });
