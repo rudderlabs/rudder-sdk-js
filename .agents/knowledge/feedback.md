@@ -30,3 +30,4 @@
 
 - Keep release egress allowlists and their maintenance instructions in the `js-sdk-release` skill in `rudderlabs/ai-code-skills`, the canonical internal release runbook, rather than public `rudder-sdk-js` documentation. Do not mark the egress PR ready until release and beta traffic has informed the lists.
 - For optional release-thread artifact downloads, permit only the exact artifact-storage hostname observed in StepSecurity insights; do not add `*.blob.core.windows.net:443` as a blanket exception.
+- Last-release traffic showed Nx Cloud access from `.github/workflows/publish-new-release.yml`'s `release` job and `.github/workflows/deploy-npm.yml`'s `deploy` job. Add `cloud.nx.app:443` to those two block-mode allowlists only; leave unrelated jobs and existing endpoint entries unchanged.
