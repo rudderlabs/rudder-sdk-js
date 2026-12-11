@@ -5,7 +5,7 @@ import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getV
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
 import { isValidSriValue } from '../../utils/isValidSriValue';
-import { isDefinedAndNotNull, removeTrailingSlashes } from '../../utils/utils';
+import { getUrlHostname, isDefinedAndNotNull, removeTrailingSlashes } from '../../utils/utils';
 import { getXhrHeaders, getPropertyBlackList, getDestinationOptions } from './utils';
 import { loadNativeSdk } from './nativeSdkLoader';
 
@@ -20,7 +20,10 @@ class Posthog {
     this.analytics = analytics;
     this.teamApiKey = config.teamApiKey;
     const customerInstance = removeTrailingSlashes(config.yourInstance);
-    this.hasCustomerInstance = Boolean(customerInstance);
+    const instanceHost = getUrlHostname(customerInstance);
+    this.hasCustomerInstance = Boolean(
+      customerInstance && instanceHost !== 'posthog.com' && !instanceHost?.endsWith('.posthog.com'),
+    );
     this.yourInstance = customerInstance || 'https://app.posthog.com';
     this.yourInstanceIntegrity =
       customerInstance && isValidSriValue(config.yourInstanceIntegrity)

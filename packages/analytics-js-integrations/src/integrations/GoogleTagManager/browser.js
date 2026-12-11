@@ -2,6 +2,7 @@
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
 import { isValidSriValue } from '../../utils/isValidSriValue';
+import { getUrlHostname } from '../../utils/utils';
 import { loadNativeSdk } from './nativeSdkLoader';
 
 const logger = new Logger(DISPLAY_NAME);
@@ -29,7 +30,10 @@ class GoogleTagManager {
   }
 
   getVendorSdkPinSupport() {
-    return this.serverUrl ? 'customer' : 'none';
+    const host = getUrlHostname(this.serverUrl);
+    return this.serverUrl && host !== 'googletagmanager.com' && host !== 'www.googletagmanager.com'
+      ? 'customer'
+      : 'none';
   }
 
   init() {

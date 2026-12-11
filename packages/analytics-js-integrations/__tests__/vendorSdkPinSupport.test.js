@@ -217,6 +217,35 @@ test.each([undefined, '', '/', '///'])('PostHog does not count fallback from %s'
   ).toBe('none');
 });
 
+test.each([
+  ['https://posthog.com', 'none'],
+  ['https://us.i.posthog.com/', 'none'],
+  ['https://EU.I.POSTHOG.COM/api/', 'none'],
+  ['https://app.posthog.com/project', 'none'],
+  ['https://proxy.example/posthog.com/', 'customer'],
+  ['https://posthog.com.proxy.example/', 'customer'],
+])('PostHog classifies yourInstance host for %s as %s', (yourInstance, support) => {
+  for (const yourInstanceIntegrity of [undefined, hash]) {
+    expect(new Posthog({ yourInstance, yourInstanceIntegrity }, {}).getVendorSdkPinSupport()).toBe(
+      support,
+    );
+  }
+});
+
+test.each([
+  ['https://googletagmanager.com/', 'none'],
+  ['https://www.googletagmanager.com/gtm.js', 'none'],
+  ['https://WWW.GOOGLETAGMANAGER.COM:443/path/', 'none'],
+  ['https://gtm.googletagmanager.com/', 'customer'],
+  ['https://proxy.example/googletagmanager.com/', 'customer'],
+])('GTM classifies serverUrl host for %s as %s', (serverUrl, support) => {
+  for (const serverUrlIntegrity of [undefined, hash]) {
+    expect(
+      new GoogleTagManager({ serverUrl, serverUrlIntegrity }, {}).getVendorSdkPinSupport(),
+    ).toBe(support);
+  }
+});
+
 test.each([false, true])(
   'Adobe selects only the %s heartbeat proxy for customer support',
   heartbeat => {
