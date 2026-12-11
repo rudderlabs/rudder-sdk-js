@@ -366,6 +366,7 @@ class RetryQueue implements IQueue<QueueItemData> {
    */
   handleNewItemForBatch(entry: QueueItem<QueueItemData>) {
     let curEntry: QueueItem<QueueItemData> | undefined;
+    let pendingPrefixEntry: QueueItem<QueueItemData> | undefined;
     let batchQueue =
       (this.getStorageEntry(QueueStatuses.BATCH_QUEUE) as Nullable<QueueItem[]>) ?? [];
 
@@ -398,12 +399,12 @@ class RetryQueue implements IQueue<QueueItemData> {
         }
 
         // If splitting retained a single item that already satisfies batch criteria on its own
-        // (for example, an oversized singleton or maxItems === 1), dispatch the prefix first
-        // and immediately dispatch the retained item as its own batch too.
+        // (for example, an oversized singleton or maxItems === 1), queue both batches in order
+        // only after BATCH_QUEUE storage is persisted and batchingInProgress is cleared.
         if (batchQueue.length > 0 && curEntry) {
           const retainedDispatchInfo = this.getBatchDispatchInfo(batchQueue);
           if (retainedDispatchInfo.criteriaMet) {
-            this.pushToMainQueue(curEntry);
+            pendingPrefixEntry = curEntry;
             const isRetainedReclaimed = batchQueue.every(queueItem => queueItem.reclaimed);
             const retainedItems = batchQueue.map(queueItem => queueItem.item);
             curEntry = isRetainedReclaimed
@@ -421,8 +422,11 @@ class RetryQueue implements IQueue<QueueItemData> {
       batchQueue.push(entry);
     }
 
-    // update the batch queue
+    // update the batch queue before dispatching so synchronous re-entrant enqueueing is preserved
     this.setStorageEntry(QueueStatuses.BATCH_QUEUE, batchQueue);
+    if (pendingPrefixEntry) {
+      this.pushToMainQueue(pendingPrefixEntry);
+    }
     return curEntry;
   }
 

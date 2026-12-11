@@ -1109,5 +1109,74 @@ describe('Device mode transformation plugin', () => {
 
       queue.stop();
     });
+
+    it('should preserve events synchronously enqueued inside callback during a size-exceeded split', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 5,
+          maxSize: 600,
+          flushInterval: 1000,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      let queueRef: RetryQueue | undefined;
+      let triggeredReentrant = false;
+
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        const parsed = JSON.parse(options.data);
+        sentPayloads.push(parsed);
+        // On first batch dispatch (prefix event 1), synchronously enqueue event 3
+        if (!triggeredReentrant && queueRef) {
+          triggeredReentrant = true;
+          (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+            state,
+            queueRef,
+            makeEvent('3'),
+            [destinations[0]],
+          );
+        }
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+      queueRef = queue;
+
+      queue.start();
+
+      // Event 1 fits under 600 bytes; Event 2 is oversized (> 600 bytes) on its own,
+      // forcing a split that dispatches Event 1 and Event 2 immediately.
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        makeEvent('1'),
+        [destinations[0]],
+      );
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        {
+          ...makeEvent('2'),
+          properties: { blob: new Array(1001).join('z') },
+        } as unknown as RudderEvent,
+        [destinations[0]],
+      );
+
+      // Flush the remaining buffered batch containing the re-entrantly enqueued Event 3
+      queue.flushBatch();
+
+      const allSentIds = sentPayloads.flatMap(p => p.batch.map((b: any) => b.event.messageId));
+      expect(allSentIds).toEqual(['msg_1', 'msg_2', 'msg_3']);
+
+      queue.stop();
+    });
   });
 });
