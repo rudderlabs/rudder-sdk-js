@@ -72,7 +72,7 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
             item.forEach(entry => {
               if (!Array.isArray(entry?.destinationIds)) {
                 const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR('Dropping the event');
-                errorHandler?.onError({
+                void errorHandler?.onError({
                   error: new Error(errMessage),
                   context: DMT_PLUGIN,
                   customMessage: errMessage,

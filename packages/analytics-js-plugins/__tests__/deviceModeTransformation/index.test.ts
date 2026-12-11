@@ -998,5 +998,70 @@ describe('Device mode transformation plugin', () => {
 
       queue.stop();
     });
+
+    it('should enforce maxSize cap even when maxItems is reached on the same event', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 2,
+          maxSize: 1024 * 1024, // clamped to 512 KB by RetryQueue
+          flushInterval: 1000,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        sentPayloads.push(JSON.parse(options.data));
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      queue.start();
+
+      // Two events (~270 KB each): reaching maxItems=2 pushes combined payload > 512 KB
+      const largeEvent1 = {
+        ...makeEvent('1'),
+        properties: { blob: new Array(270001).join('a') },
+      } as unknown as RudderEvent;
+      const largeEvent2 = {
+        ...makeEvent('2'),
+        properties: { blob: new Array(270001).join('b') },
+      } as unknown as RudderEvent;
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        largeEvent1,
+        [destinations[0]],
+      );
+      expect(sentPayloads).toHaveLength(0);
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        largeEvent2,
+        [destinations[0]],
+      );
+
+      // Must dispatch only event 1 (within 512 KB) and keep event 2 buffered for the next batch
+      expect(sentPayloads).toHaveLength(1);
+      expect(sentPayloads[0].batch).toHaveLength(1);
+      expect(sentPayloads[0].batch[0].event.messageId).toBe('msg_1');
+
+      queue.flushBatch();
+      expect(sentPayloads).toHaveLength(2);
+      expect(sentPayloads[1].batch).toHaveLength(1);
+      expect(sentPayloads[1].batch[0].event.messageId).toBe('msg_2');
+
+      queue.stop();
+    });
   });
 });

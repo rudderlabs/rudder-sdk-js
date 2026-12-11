@@ -508,10 +508,10 @@ class RetryQueue implements IQueue<QueueItemData> {
       lengthCriteriaExceeded = batchItems.length > configuredBatchMaxItems;
     }
 
-    if (lengthCriteriaMet || lengthCriteriaExceeded) {
+    if (lengthCriteriaExceeded) {
       return {
-        criteriaMet: lengthCriteriaMet,
-        criteriaExceeded: lengthCriteriaExceeded,
+        criteriaMet: false,
+        criteriaExceeded: true,
       };
     }
 
@@ -527,9 +527,16 @@ class RetryQueue implements IQueue<QueueItemData> {
       sizeCriteriaExceeded = curBatchSize > configuredBatchMaxSize;
     }
 
+    if (sizeCriteriaExceeded) {
+      return {
+        criteriaMet: false,
+        criteriaExceeded: true,
+      };
+    }
+
     return {
-      criteriaMet: sizeCriteriaMet,
-      criteriaExceeded: sizeCriteriaExceeded,
+      criteriaMet: lengthCriteriaMet || sizeCriteriaMet,
+      criteriaExceeded: false,
     };
   }
 

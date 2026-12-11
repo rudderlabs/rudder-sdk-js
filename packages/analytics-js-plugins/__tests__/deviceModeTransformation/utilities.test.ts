@@ -1810,4 +1810,53 @@ describe('Device Mode Transformation Utilities', () => {
       expect(getPayloadByteSize(new Array(501).join('é'))).toBe(1000);
     });
   });
+
+  describe('sendTransformedEventToDestinations response order compatibility', () => {
+    it('should preserve response order when an unbatched response mixes orderNo 0 and orderNo 1', () => {
+      const firstTransformed = { ...sampleEvent, event: 'First' };
+      const secondTransformed = { ...sampleEvent, event: 'Second' };
+      const response = {
+        transformedBatch: [
+          {
+            id: 'dest1',
+            payload: [
+              { orderNo: 0, status: '200', event: firstTransformed },
+              { orderNo: 1, status: '200', event: secondTransformed },
+            ],
+          },
+        ],
+      };
+
+      sendTransformedEventToDestinations(
+        mockState,
+        mockPluginsManager,
+        ['dest1'],
+        JSON.stringify(response),
+        200,
+        sampleEvent,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        1,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        firstTransformed,
+        mockDestinations[0],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        2,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        secondTransformed,
+        mockDestinations[0],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+  });
 });

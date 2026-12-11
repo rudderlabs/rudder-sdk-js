@@ -269,6 +269,21 @@ const handleRequestFailureForDestination = (
   return [];
 };
 
+const deliverEventsToDestination = (
+  state: ApplicationState,
+  pluginsManager: IPluginsManager,
+  dest: Destination,
+  eventsToSend: TransformedEvent[],
+  errorHandler?: IErrorHandler,
+  logger?: ILogger,
+) => {
+  eventsToSend.forEach((tEvent?: TransformedEvent) => {
+    if (isNonEmptyObject(tEvent)) {
+      pluginsManager.invokeSingle(NATIVE_DEST_EXT_POINT, state, tEvent, dest, errorHandler, logger);
+    }
+  });
+};
+
 const sendTransformedBatchToDestinations = (
   state: ApplicationState,
   pluginsManager: IPluginsManager,
@@ -277,7 +292,6 @@ const sendTransformedBatchToDestinations = (
   status: number | undefined,
   errorHandler?: IErrorHandler,
   logger?: ILogger,
-  preserveLegacy404 = false,
 ) => {
   const validEntries: BatchPayloadData[] = [];
   const allDestinationIds = new Set<string>();
@@ -287,7 +301,7 @@ const sendTransformedBatchToDestinations = (
     // and cannot be delivered to any destination
     if (!Array.isArray(entry.destinationIds)) {
       const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR(ACTION_TO_DROP_EVENT);
-      errorHandler?.onError({
+      void errorHandler?.onError({
         error: new Error(errMessage),
         context: DMT_PLUGIN,
         customMessage: errMessage,
@@ -316,30 +330,17 @@ const sendTransformedBatchToDestinations = (
       const destEntries = validEntries.filter(entry =>
         entry.destinationIds.includes(destinationId),
       );
-      let eventsToSend: TransformedEvent[] = [];
-
-      switch (status) {
-        case 200: {
-          eventsToSend = handleStatus200ForDestination(
-            dest,
-            destinationId,
-            destEntries,
-            result,
-            loggedDestinations,
-            logger,
-          );
-          break;
-        }
-        // Transformation server access denied (legacy single-event behavior sends untransformed;
-        // batched mode treats 404 as a terminal failure respecting propagateEventsUntransformedOnError)
-        case 404: {
-          if (preserveLegacy404) {
-            logOncePerDestination(destinationId, loggedDestinations, () => {
-              logger?.warn(DMT_SERVER_ACCESS_DENIED_WARNING(DMT_PLUGIN));
-            });
-            eventsToSend = destEntries.map(entry => entry.event);
-          } else {
-            eventsToSend = handleRequestFailureForDestination(
+      const eventsToSend =
+        status === 200
+          ? handleStatus200ForDestination(
+              dest,
+              destinationId,
+              destEntries,
+              result,
+              loggedDestinations,
+              logger,
+            )
+          : handleRequestFailureForDestination(
               dest,
               destinationId,
               destEntries,
@@ -347,42 +348,66 @@ const sendTransformedBatchToDestinations = (
               loggedDestinations,
               logger,
             );
-          }
-          break;
-        }
-        default: {
-          eventsToSend = handleRequestFailureForDestination(
-            dest,
-            destinationId,
-            destEntries,
-            status,
-            loggedDestinations,
-            logger,
-          );
-          break;
-        }
-      }
 
-      eventsToSend.forEach((tEvent?: TransformedEvent) => {
-        if (isNonEmptyObject(tEvent)) {
-          pluginsManager.invokeSingle(
-            NATIVE_DEST_EXT_POINT,
-            state,
-            tEvent,
-            dest,
-            errorHandler,
-            logger,
-          );
-        }
-      });
+      deliverEventsToDestination(state, pluginsManager, dest, eventsToSend, errorHandler, logger);
     } catch (err) {
-      errorHandler?.onError({
+      void errorHandler?.onError({
         error: err,
         context: DMT_PLUGIN,
         customMessage: DMT_EXCEPTION(dest.displayName, dest.id),
       });
     }
   });
+};
+
+const handleSingleEventStatus200 = (
+  dest: Destination,
+  destinationId: string,
+  event: RudderEvent,
+  result: any,
+  loggedDestinations: string[],
+  logger?: ILogger,
+): TransformedEvent[] => {
+  const eventsToSend: TransformedEvent[] = [];
+  const response: TransformationResponsePayload = JSON.parse(result);
+  const destTransformedResult = response.transformedBatch.find(
+    (e: TransformedBatch) => e.id === destinationId,
+  );
+  destTransformedResult?.payload.forEach((tEvent: TransformedPayload) => {
+    if (tEvent.status === '200') {
+      eventsToSend.push(tEvent.event);
+      return;
+    }
+
+    const reason = getTransformationFailureReason(tEvent.status);
+    if (dest.propagateEventsUntransformedOnError === true) {
+      eventsToSend.push(event);
+      logOncePerDestination(destinationId, loggedDestinations, () => {
+        logger?.warn(
+          DMT_TRANSFORMATION_UNSUCCESSFUL_ERROR(
+            DMT_PLUGIN,
+            dest.displayName,
+            destinationId,
+            reason,
+            ACTION_TO_SEND_UNTRANSFORMED_EVENT,
+          ),
+        );
+      });
+    } else {
+      logOncePerDestination(destinationId, loggedDestinations, () => {
+        logger?.error(
+          DMT_TRANSFORMATION_UNSUCCESSFUL_ERROR(
+            DMT_PLUGIN,
+            dest.displayName,
+            destinationId,
+            reason,
+            ACTION_TO_DROP_EVENT,
+          ),
+        );
+      });
+    }
+  });
+  return eventsToSend;
 };
 
 const sendTransformedEventToDestinations = (
@@ -395,16 +420,68 @@ const sendTransformedEventToDestinations = (
   errorHandler?: IErrorHandler,
   logger?: ILogger,
 ) => {
-  sendTransformedBatchToDestinations(
-    state,
-    pluginsManager,
-    [{ orderNo: 1, destinationIds, event }],
-    result,
-    status,
-    errorHandler,
-    logger,
-    true,
+  if (!Array.isArray(destinationIds)) {
+    const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR(ACTION_TO_DROP_EVENT);
+    void errorHandler?.onError({
+      error: new Error(errMessage),
+      context: DMT_PLUGIN,
+      customMessage: errMessage,
+    });
+    return;
+  }
+
+  const destinations: Destination[] = state.nativeDestinations.initializedDestinations.value.filter(
+    d => d && destinationIds.includes(getDestinationId(d)),
   );
+
+  const loggedDestinations: string[] = [];
+  destinations.forEach(dest => {
+    try {
+      const destinationId = getDestinationId(dest);
+      let eventsToSend: TransformedEvent[] = [];
+
+      switch (status) {
+        case 200: {
+          eventsToSend = handleSingleEventStatus200(
+            dest,
+            destinationId,
+            event,
+            result,
+            loggedDestinations,
+            logger,
+          );
+          break;
+        }
+        // Transformation server access denied (legacy single-event behavior preserved)
+        case 404: {
+          logOncePerDestination(destinationId, loggedDestinations, () => {
+            logger?.warn(DMT_SERVER_ACCESS_DENIED_WARNING(DMT_PLUGIN));
+          });
+          eventsToSend = [event];
+          break;
+        }
+        default: {
+          eventsToSend = handleRequestFailureForDestination(
+            dest,
+            destinationId,
+            [{ orderNo: 1, destinationIds, event }],
+            status,
+            loggedDestinations,
+            logger,
+          );
+          break;
+        }
+      }
+
+      deliverEventsToDestination(state, pluginsManager, dest, eventsToSend, errorHandler, logger);
+    } catch (err) {
+      void errorHandler?.onError({
+        error: err,
+        context: DMT_PLUGIN,
+        customMessage: DMT_EXCEPTION(dest.displayName, dest.id),
+      });
+    }
+  });
 };
 
 const getPayloadByteSize = (payload: string): number =>
