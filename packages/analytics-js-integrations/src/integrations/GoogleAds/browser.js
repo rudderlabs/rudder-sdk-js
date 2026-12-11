@@ -2,6 +2,7 @@
 /* eslint-disable class-methods-use-this */
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import {
   getHashFromArrayWithDuplicate,
   removeUndefinedAndNullValues,
@@ -50,7 +51,15 @@ class GoogleAds {
     this.v2 = getValueOrDefault(config.v2, true);
     this.allowIdentify = config.allowIdentify ?? false;
     const sanitizedSdkBaseUrl = removeTrailingSlashes(config.sdkBaseUrl);
-    this.hasCustomerSdkBaseUrl = Boolean(sanitizedSdkBaseUrl);
+    this.hasCustomerSdkBaseUrl = Boolean(
+      sanitizedSdkBaseUrl &&
+      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com' &&
+      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com/gtag/js',
+    );
+    this.sdkBaseUrlIntegrity =
+      this.hasCustomerSdkBaseUrl && isValidSriValue(config.sdkBaseUrlIntegrity)
+        ? config.sdkBaseUrlIntegrity
+        : undefined;
     if (sanitizedSdkBaseUrl && !isValidURL(sanitizedSdkBaseUrl)) {
       throw new Error(`Invalid sdkBaseUrl: "${sanitizedSdkBaseUrl}"`);
     }
@@ -69,7 +78,16 @@ class GoogleAds {
 
   init() {
     const sourceUrl = `${this.sdkBaseUrl}?id=${this.conversionId}`;
-    loadNativeSdk(sourceUrl);
+    this.sdkScriptLoaded = false;
+    loadNativeSdk(
+      sourceUrl,
+      this.sdkBaseUrlIntegrity,
+      this.sdkBaseUrlIntegrity
+        ? () => {
+            this.sdkScriptLoaded = true;
+          }
+        : undefined,
+    );
 
     // Additional Settings
 
@@ -95,7 +113,7 @@ class GoogleAds {
   }
 
   isReady() {
-    return this.isLoaded();
+    return this.sdkBaseUrlIntegrity ? this.sdkScriptLoaded && this.isLoaded() : this.isLoaded();
   }
 
   identify(rudderElement) {
@@ -112,7 +130,8 @@ class GoogleAds {
       return;
     }
     const hasEmail = traits.email;
-    const hasFullAddress = traits.firstName && traits.lastName && traits.postalCode && traits.country;
+    const hasFullAddress =
+      traits.firstName && traits.lastName && traits.postalCode && traits.country;
 
     if (!hasEmail && !hasFullAddress) {
       logger.error(

@@ -59,3 +59,7 @@
 ## SDK-7262 — Rollback of Older Release Tags
 
 - Old `v*` tags carry the rollback workflow as it existed at tagging time, so dispatching an old tag can run token-dependent steps after token revocation; simply reverting newer workflow changes will not fix that historical tag. Restoring dist-tags for an old safe tag requires each of the four published packages' versions from that tag and a verified maintainer login, or an independently tested OIDC retag path. An npm owner must verify that manual login works with each package's disallow-tokens setting before revoking the token.
+
+## SDK-7363 — Matomo Premise Readiness After Script Load
+
+- Historically, Matomo device mode's `isReady()` could remain false after the premise SDK replaced `window._paq.push`, causing a customer-URL premise destination newly eligible in strict mode to time out despite successful script loading. The requester initially deferred this fix, but SDK-7538 subsequently corrected readiness to wait for `isLoaded()` before pushing settings and returning true; preserve that correction when changing SRI behavior (`packages/analytics-js-integrations/src/integrations/Matomo/browser.js::isReady`).

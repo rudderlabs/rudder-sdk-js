@@ -53,6 +53,8 @@ describe('GoogleTagManager', () => {
         config.serverUrl,
         config.environmentID,
         config.authorizationToken,
+        undefined,
+        undefined,
       );
     });
   });

@@ -40,6 +40,31 @@ function removeTrailingSlashes(inURL) {
 const URL_PATTERN = /^https?:\/\/[^\s#$./?].\S*$/i;
 
 /**
+ * Get the lowercase hostname of an absolute HTTP URL, without its port or path.
+ * @param {*} url
+ * @returns {string | null} the hostname, or null when the URL cannot be parsed
+ */
+function getUrlHostname(url) {
+  if (typeof url !== 'string') {
+    return null;
+  }
+
+  try {
+    if (!/^https?:\/\//i.test(url)) {
+      return null;
+    }
+    if (typeof globalThis.URL === 'function') {
+      return new URL(url).hostname.toLowerCase();
+    }
+    // Match ordinary absolute HTTP URLs when the URL constructor is unavailable (e.g. IE11).
+    const match = /^https?:\/\/(?:[^/?#@]*@)?([^:/?#]+)(?::\d+)?(?:[/?#]|$)/i.exec(url);
+    return match ? match[1].toLowerCase() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
  * Checks if provided url is valid or not
  * @param {*} url
  * @returns true if `url` is valid and false otherwise
@@ -645,4 +670,5 @@ export {
   isEmptyObject,
   getValueOrDefault,
   isValidURL,
+  getUrlHostname,
 };

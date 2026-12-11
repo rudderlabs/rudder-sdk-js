@@ -4,7 +4,8 @@
 import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
-import { isDefinedAndNotNull, removeTrailingSlashes } from '../../utils/utils';
+import { isValidSriValue } from '../../utils/isValidSriValue';
+import { getUrlHostname, isDefinedAndNotNull, removeTrailingSlashes } from '../../utils/utils';
 import { getXhrHeaders, getPropertyBlackList, getDestinationOptions } from './utils';
 import { loadNativeSdk } from './nativeSdkLoader';
 
@@ -18,7 +19,16 @@ class Posthog {
     this.name = NAME;
     this.analytics = analytics;
     this.teamApiKey = config.teamApiKey;
-    this.yourInstance = removeTrailingSlashes(config.yourInstance) || 'https://app.posthog.com';
+    const customerInstance = removeTrailingSlashes(config.yourInstance);
+    const instanceHost = getUrlHostname(customerInstance);
+    this.hasCustomerInstance = Boolean(
+      customerInstance && instanceHost !== 'posthog.com' && !instanceHost?.endsWith('.posthog.com'),
+    );
+    this.yourInstance = customerInstance || 'https://app.posthog.com';
+    this.yourInstanceIntegrity =
+      this.hasCustomerInstance && isValidSriValue(config.yourInstanceIntegrity)
+        ? config.yourInstanceIntegrity
+        : undefined;
     this.autocapture = config.autocapture || false;
     this.capturePageView = config.capturePageView || false;
     this.disableSessionRecording = config.disableSessionRecording || false;
@@ -36,12 +46,16 @@ class Posthog {
     } = destinationInfo ?? {});
   }
 
+  getVendorSdkPinSupport() {
+    return this.hasCustomerInstance ? 'customer' : 'none';
+  }
+
   init() {
     const options = getDestinationOptions(this.analytics.loadOnlyIntegrations);
     if (options && !options.loadIntegration) {
       return;
     }
-    loadNativeSdk();
+    loadNativeSdk(this.yourInstanceIntegrity);
 
     const configObject = {
       api_host: this.yourInstance,
