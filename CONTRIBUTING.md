@@ -97,6 +97,8 @@ npm run setup
 npm run clean && npm cache clean --force && npm run setup
 ```
 
+If you use `npm ci` directly, run `npm run prepare` before using Nx. The repository disables install scripts, and Nx 23 needs the local patch to match projects with minimatch 11. Both `npm run setup` and `npm run setup:deps` apply the patches.
+
 ### 2. Understanding the code structure
 
 The repository is a monorepo, with different packages under the `packages` directory.
