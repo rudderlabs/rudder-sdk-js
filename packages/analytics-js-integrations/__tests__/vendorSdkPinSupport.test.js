@@ -233,6 +233,18 @@ test.each([
 });
 
 test.each([
+  ['https://postaffiliatepro.com/track.js', 'none'],
+  ['https://accounts.postaffiliatepro.com/', 'none'],
+  ['https://EU.POSTAFFILIATEPRO.COM:443/path/', 'none'],
+  ['https://proxy.example/postaffiliatepro.com/track.js', 'customer'],
+  ['https://postaffiliatepro.com.proxy.example/track.js', 'customer'],
+])('Post Affiliate Pro classifies url host for %s as %s', (url, support) => {
+  for (const urlIntegrity of [undefined, invalidHash, hash]) {
+    expect(new PostAffiliatePro({ url, urlIntegrity }, {}).getVendorSdkPinSupport()).toBe(support);
+  }
+});
+
+test.each([
   ['https://googletagmanager.com/', 'none'],
   ['https://www.googletagmanager.com/gtm.js', 'none'],
   ['https://WWW.GOOGLETAGMANAGER.COM:443/path/', 'none'],

@@ -135,6 +135,8 @@ test.each([
     'yourInstanceIntegrity',
   ],
   [Posthog, { yourInstance: 'https://posthog.com/', teamApiKey: 'key' }, 'yourInstanceIntegrity'],
+  [PostAffiliatePro, { url: 'https://CLOUD.POSTAFFILIATEPRO.COM:443/track.js' }, 'urlIntegrity'],
+  [PostAffiliatePro, { url: 'https://postaffiliatepro.com/track.js' }, 'urlIntegrity'],
 ])('%p ignores SRI on a vendor-host URL %p', (Integration, config, key) => {
   const instance = new Integration({ ...config, [key]: hash }, analytics);
   expect(instance.getVendorSdkPinSupport()).toBe('none');
@@ -143,6 +145,19 @@ test.each([
   expect(script).toBeDefined();
   expect(script.integrity).toBeUndefined();
   expect(script.getAttribute('crossorigin')).toBeNull();
+});
+
+test.each([
+  'https://proxy.example/postaffiliatepro.com/track.js',
+  'https://postaffiliatepro.com.proxy.example/track.js',
+])('Post Affiliate Pro applies SRI to a proxy-host script (%s)', url => {
+  const instance = new PostAffiliatePro({ url, urlIntegrity: hash }, analytics);
+  expect(instance.getVendorSdkPinSupport()).toBe('customer');
+  instance.init();
+  const script = document.querySelector('script[src]');
+  expect(script.src).toBe(url);
+  expect(script.integrity).toBe(hash);
+  expect(script.getAttribute('crossorigin')).toBe('anonymous');
 });
 
 test.each([false, true])(
