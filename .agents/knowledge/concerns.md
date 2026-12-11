@@ -62,4 +62,4 @@
 
 ## SDK-7363 — Matomo Premise Readiness After Script Load
 
-- Matomo device mode's `isReady()` can remain false even after the premise SDK replaces `window._paq.push` and all configured `pushValues` calls complete. This pre-existing behavior can cause a customer-URL premise destination newly eligible in strict mode to time out despite successful script loading (`packages/analytics-js-integrations/src/integrations/Matomo/browser.js::isReady`). The requester explicitly deferred the fix; do not mistake this timeout for an SRI or CORS failure.
+- Historically, Matomo device mode's `isReady()` could remain false after the premise SDK replaced `window._paq.push`, causing a customer-URL premise destination newly eligible in strict mode to time out despite successful script loading. The requester initially deferred this fix, but SDK-7538 subsequently corrected readiness to wait for `isLoaded()` before pushing settings and returning true; preserve that correction when changing SRI behavior (`packages/analytics-js-integrations/src/integrations/Matomo/browser.js::isReady`).
