@@ -26,7 +26,7 @@ class Posthog {
     );
     this.yourInstance = customerInstance || 'https://app.posthog.com';
     this.yourInstanceIntegrity =
-      customerInstance && isValidSriValue(config.yourInstanceIntegrity)
+      this.hasCustomerInstance && isValidSriValue(config.yourInstanceIntegrity)
         ? config.yourInstanceIntegrity
         : undefined;
     this.autocapture = config.autocapture || false;

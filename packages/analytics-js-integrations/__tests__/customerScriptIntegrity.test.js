@@ -104,20 +104,46 @@ test.each(
 );
 
 test.each([
-  [GA4, { sdkBaseUrl: 'https://www.googletagmanager.com', measurementId: 'G-123' }],
-  [GA4_V2, { sdkBaseUrl: 'https://www.googletagmanager.com', measurementId: 'G-123' }],
-  [GoogleAds, { sdkBaseUrl: 'https://www.googletagmanager.com/gtag/js', conversionID: 'AW-123' }],
-])(
-  '%p applies SRI to an explicitly set Google default URL without customer support',
-  (Integration, config) => {
-    const instance = new Integration({ ...config, sdkBaseUrlIntegrity: hash }, analytics);
-    expect(instance.getVendorSdkPinSupport()).toBe('none');
-    instance.init();
-    const script = document.querySelector('script[src]');
-    expect(script.integrity).toBe(hash);
-    expect(script.getAttribute('crossorigin')).toBe('anonymous');
-  },
-);
+  [
+    GA4,
+    { sdkBaseUrl: 'https://www.googletagmanager.com', measurementId: 'G-123' },
+    'sdkBaseUrlIntegrity',
+  ],
+  [
+    GA4_V2,
+    { sdkBaseUrl: 'https://www.googletagmanager.com/gtag/js/', measurementId: 'G-123' },
+    'sdkBaseUrlIntegrity',
+  ],
+  [
+    GoogleAds,
+    { sdkBaseUrl: 'https://www.googletagmanager.com/gtag/js', conversionID: 'AW-123' },
+    'sdkBaseUrlIntegrity',
+  ],
+  [
+    GoogleTagManager,
+    { serverUrl: 'https://WWW.GOOGLETAGMANAGER.COM:443/', containerID: 'GTM-123' },
+    'serverUrlIntegrity',
+  ],
+  [
+    GoogleTagManager,
+    { serverUrl: 'https://googletagmanager.com/path/', containerID: 'GTM-123' },
+    'serverUrlIntegrity',
+  ],
+  [
+    Posthog,
+    { yourInstance: 'https://US.I.POSTHOG.COM/path/', teamApiKey: 'key' },
+    'yourInstanceIntegrity',
+  ],
+  [Posthog, { yourInstance: 'https://posthog.com/', teamApiKey: 'key' }, 'yourInstanceIntegrity'],
+])('%p ignores SRI on a vendor-host URL %p', (Integration, config, key) => {
+  const instance = new Integration({ ...config, [key]: hash }, analytics);
+  expect(instance.getVendorSdkPinSupport()).toBe('none');
+  instance.init();
+  const script = document.querySelector('script[src]');
+  expect(script).toBeDefined();
+  expect(script.integrity).toBeUndefined();
+  expect(script.getAttribute('crossorigin')).toBeNull();
+});
 
 test.each([false, true])(
   'Rockerbox preserves cookie sync asset with SRI (%s)',

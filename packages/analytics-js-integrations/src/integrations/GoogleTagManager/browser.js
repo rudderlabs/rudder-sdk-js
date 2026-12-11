@@ -16,8 +16,12 @@ class GoogleTagManager {
     this.containerID = config.containerID;
     this.name = NAME;
     this.serverUrl = config.serverUrl;
+    const host = getUrlHostname(this.serverUrl);
+    this.hasCustomerServerUrl = Boolean(
+      this.serverUrl && host !== 'googletagmanager.com' && host !== 'www.googletagmanager.com',
+    );
     this.serverUrlIntegrity =
-      this.serverUrl && isValidSriValue(config.serverUrlIntegrity)
+      this.hasCustomerServerUrl && isValidSriValue(config.serverUrlIntegrity)
         ? config.serverUrlIntegrity
         : undefined;
     this.environmentID = config.environmentID;
@@ -30,10 +34,7 @@ class GoogleTagManager {
   }
 
   getVendorSdkPinSupport() {
-    const host = getUrlHostname(this.serverUrl);
-    return this.serverUrl && host !== 'googletagmanager.com' && host !== 'www.googletagmanager.com'
-      ? 'customer'
-      : 'none';
+    return this.hasCustomerServerUrl ? 'customer' : 'none';
   }
 
   init() {

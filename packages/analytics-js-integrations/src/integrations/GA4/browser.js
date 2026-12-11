@@ -47,7 +47,7 @@ export default class GA4 {
       sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com/gtag/js',
     );
     this.sdkBaseUrlIntegrity =
-      sanitizedSdkBaseUrl && isValidSriValue(config.sdkBaseUrlIntegrity)
+      this.hasCustomerSdkBaseUrl && isValidSriValue(config.sdkBaseUrlIntegrity)
         ? config.sdkBaseUrlIntegrity
         : undefined;
     this.sdkBaseUrl = sanitizedSdkBaseUrl || 'https://www.googletagmanager.com';
