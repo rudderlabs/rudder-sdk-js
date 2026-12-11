@@ -17,6 +17,7 @@ import {
   createPayload,
   getDestinationId,
   getNormalizedTransformationQueueOptions,
+  getPayloadByteSize,
   sendTransformedBatchToDestinations,
   sendTransformedEventToDestinations,
 } from './utilities';
@@ -170,7 +171,7 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
         MEMORY_STORAGE,
         logger,
         (batchItems: TransformationQueueItemData[]): number =>
-          (getDMTDeliveryPayload(createBatchPayload(batchItems), logger) ?? '').length,
+          getPayloadByteSize(getDMTDeliveryPayload(createBatchPayload(batchItems), logger) ?? ''),
       );
 
       return eventsQueue;

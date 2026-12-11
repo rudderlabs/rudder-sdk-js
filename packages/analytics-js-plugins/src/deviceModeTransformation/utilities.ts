@@ -135,7 +135,6 @@ const handleStatus200ForDestination = (
   loggedDestinations: string[],
   logger?: ILogger,
 ): TransformedEvent[] => {
-  const eventsToSend: TransformedEvent[] = [];
   const response: TransformationResponsePayload = JSON.parse(result);
   const destTransformedResult = response.transformedBatch.find(
     (e: TransformedBatch) => e.id === destinationId,
@@ -146,14 +145,27 @@ const handleStatus200ForDestination = (
     entryByOrderNo.set(entry.orderNo, entry);
   });
 
+  const resultsByOrderNo = new Map<number, TransformedEvent[]>();
   const handledOrderNos = new Set<number>();
+  const unmatchedSuccesses: TransformedEvent[] = [];
   let fallbackWholeBatch = false;
+
+  const pushMatchedResult = (orderNo: number, tEvent: TransformedEvent) => {
+    const existing = resultsByOrderNo.get(orderNo);
+    if (existing) {
+      existing.push(tEvent);
+    } else {
+      resultsByOrderNo.set(orderNo, [tEvent]);
+    }
+    handledOrderNos.add(orderNo);
+  };
 
   destTransformedResult?.payload.forEach((tEvent: TransformedPayload) => {
     if (tEvent.status === '200') {
-      eventsToSend.push(tEvent.event);
       if (entryByOrderNo.has(tEvent.orderNo)) {
-        handledOrderNos.add(tEvent.orderNo);
+        pushMatchedResult(tEvent.orderNo, tEvent.event);
+      } else {
+        unmatchedSuccesses.push(tEvent.event);
       }
       return;
     }
@@ -176,12 +188,11 @@ const handleStatus200ForDestination = (
       const matchedEntry = entryByOrderNo.get(tEvent.orderNo);
       if (matchedEntry) {
         if (!handledOrderNos.has(matchedEntry.orderNo)) {
-          eventsToSend.push(matchedEntry.event);
-          handledOrderNos.add(matchedEntry.orderNo);
+          pushMatchedResult(matchedEntry.orderNo, matchedEntry.event);
         }
       } else {
         // Unmatched orderNo (e.g. orderNo 0 from transformBatch errors before server fix):
-        // fall back for all remaining events in this batch for this destination.
+        // fall back for remaining unhandled events in this batch for this destination.
         fallbackWholeBatch = true;
       }
     } else {
@@ -199,13 +210,23 @@ const handleStatus200ForDestination = (
     }
   });
 
-  if (fallbackWholeBatch) {
-    destEntries.forEach(entry => {
-      if (!handledOrderNos.has(entry.orderNo)) {
-        eventsToSend.push(entry.event);
-        handledOrderNos.add(entry.orderNo);
-      }
-    });
+  // Assemble in input orderNo order. If unmatched 200 results (e.g. orderNo 0 from transformBatch)
+  // coexist with an unmatched error, skip whole-batch fallback so already-transformed events
+  // are not re-sent untransformed as duplicates.
+  const eventsToSend: TransformedEvent[] = [];
+  const shouldFallbackUnhandled = fallbackWholeBatch && unmatchedSuccesses.length === 0;
+
+  destEntries.forEach(entry => {
+    const matchedResults = resultsByOrderNo.get(entry.orderNo);
+    if (matchedResults) {
+      eventsToSend.push(...matchedResults);
+    } else if (shouldFallbackUnhandled) {
+      eventsToSend.push(entry.event);
+    }
+  });
+
+  if (unmatchedSuccesses.length > 0) {
+    eventsToSend.push(...unmatchedSuccesses);
   }
 
   return eventsToSend;
@@ -256,6 +277,7 @@ const sendTransformedBatchToDestinations = (
   status: number | undefined,
   errorHandler?: IErrorHandler,
   logger?: ILogger,
+  preserveLegacy404 = false,
 ) => {
   const validEntries: BatchPayloadData[] = [];
   const allDestinationIds = new Set<string>();
@@ -308,12 +330,24 @@ const sendTransformedBatchToDestinations = (
           );
           break;
         }
-        // Transformation server access denied
+        // Transformation server access denied (legacy single-event behavior sends untransformed;
+        // batched mode treats 404 as a terminal failure respecting propagateEventsUntransformedOnError)
         case 404: {
-          logOncePerDestination(destinationId, loggedDestinations, () => {
-            logger?.warn(DMT_SERVER_ACCESS_DENIED_WARNING(DMT_PLUGIN));
-          });
-          eventsToSend = destEntries.map(entry => entry.event);
+          if (preserveLegacy404) {
+            logOncePerDestination(destinationId, loggedDestinations, () => {
+              logger?.warn(DMT_SERVER_ACCESS_DENIED_WARNING(DMT_PLUGIN));
+            });
+            eventsToSend = destEntries.map(entry => entry.event);
+          } else {
+            eventsToSend = handleRequestFailureForDestination(
+              dest,
+              destinationId,
+              destEntries,
+              status,
+              loggedDestinations,
+              logger,
+            );
+          }
           break;
         }
         default: {
@@ -369,11 +403,16 @@ const sendTransformedEventToDestinations = (
     status,
     errorHandler,
     logger,
+    true,
   );
 };
 
+const getPayloadByteSize = (payload: string): number =>
+  typeof TextEncoder === 'function' ? new TextEncoder().encode(payload).length : payload.length;
+
 export {
   getNormalizedTransformationQueueOptions,
+  getPayloadByteSize,
   createBatchPayload,
   createPayload,
   sendTransformedBatchToDestinations,

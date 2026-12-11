@@ -937,5 +937,66 @@ describe('Device mode transformation plugin', () => {
 
       queue.stop();
     });
+
+    it('should measure batch maxSize in UTF-8 bytes rather than UTF-16 code units', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 12,
+          maxSize: 2000,
+          flushInterval: 1000,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        sentPayloads.push(JSON.parse(options.data));
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      queue.start();
+
+      // Each event has 500 multi-byte 'é' characters (~1000 UTF-8 bytes each, ~500 UTF-16 units)
+      const multiByteEvent1 = {
+        ...makeEvent('1'),
+        properties: { text: new Array(501).join('é') },
+      } as unknown as RudderEvent;
+      const multiByteEvent2 = {
+        ...makeEvent('2'),
+        properties: { text: new Array(501).join('é') },
+      } as unknown as RudderEvent;
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        multiByteEvent1,
+        [destinations[0]],
+      );
+      expect(sentPayloads).toHaveLength(0);
+
+      // Adding the 2nd event exceeds 2000 UTF-8 bytes (even though UTF-16 length is < 2000),
+      // so the 1st event flushes immediately and the 2nd stays buffered.
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        multiByteEvent2,
+        [destinations[0]],
+      );
+
+      expect(sentPayloads).toHaveLength(1);
+      expect(sentPayloads[0].batch).toHaveLength(1);
+      expect(sentPayloads[0].batch[0].event.messageId).toBe('msg_1');
+
+      queue.stop();
+    });
   });
 });

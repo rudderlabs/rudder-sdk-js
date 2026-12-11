@@ -8,6 +8,7 @@ import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/
 import { resetState, state } from '../../__mocks__/state';
 import {
   getNormalizedTransformationQueueOptions,
+  getPayloadByteSize,
   createBatchPayload,
   createPayload,
   sendTransformedBatchToDestinations,
@@ -1669,7 +1670,7 @@ describe('Device Mode Transformation Utilities', () => {
 
       jest.clearAllMocks();
 
-      // HTTP 404 (access denied -> all targeted events go out untransformed)
+      // HTTP 404 in batch mode respects propagateEventsUntransformedOnError (dest1 drops; dest2 propagates)
       sendTransformedBatchToDestinations(
         mockState,
         mockPluginsManager,
@@ -1680,8 +1681,133 @@ describe('Device Mode Transformation Utilities', () => {
         mockLogger,
       );
 
-      // dest1 gets only event1; dest2 gets event1 and event2
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        1,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event1,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        2,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event2,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+
+    it('should preserve input orderNo order when mixing transformed results and fallbacks', () => {
+      const tEvent1 = { ...event1, transformed: true };
+      const tEvent3 = { ...event3, transformed: true };
+      const batchEntries = [
+        { orderNo: 1, destinationIds: ['dest2'], event: event1 },
+        { orderNo: 2, destinationIds: ['dest2'], event: event2 },
+        { orderNo: 3, destinationIds: ['dest2'], event: event3 },
+      ];
+      // Server returns 1 and 3 as 200 and an unmatched error for remaining event 2
+      const response = {
+        transformedBatch: [
+          {
+            id: 'dest2',
+            payload: [
+              { orderNo: 1, status: '200', event: tEvent1 },
+              { orderNo: 3, status: '200', event: tEvent3 },
+              { orderNo: 0, status: '400', event: null },
+            ],
+          },
+        ],
+      };
+
+      sendTransformedBatchToDestinations(
+        mockState,
+        mockPluginsManager,
+        batchEntries,
+        JSON.stringify(response),
+        200,
+        mockErrorHandler,
+        mockLogger,
+      );
+
       expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(3);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        1,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent1,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        2,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event2,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        3,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent3,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+
+    it('should not re-send untransformed originals when unmatched orderNo 0 successes coexist with an unmatched error', () => {
+      const tEvent1 = { ...event1, transformed: true };
+      const batchEntries = [
+        { orderNo: 1, destinationIds: ['dest2'], event: event1 },
+        { orderNo: 2, destinationIds: ['dest2'], event: event2 },
+      ];
+      const response = {
+        transformedBatch: [
+          {
+            id: 'dest2',
+            payload: [
+              { orderNo: 0, status: '200', event: tEvent1 },
+              { orderNo: 0, status: '400', event: null },
+            ],
+          },
+        ],
+      };
+
+      sendTransformedBatchToDestinations(
+        mockState,
+        mockPluginsManager,
+        batchEntries,
+        JSON.stringify(response),
+        200,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(1);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledWith(
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        tEvent1,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+  });
+
+  describe('getPayloadByteSize', () => {
+    it('should count UTF-8 bytes rather than UTF-16 code units', () => {
+      expect(getPayloadByteSize('abc')).toBe(3);
+      expect(getPayloadByteSize(new Array(501).join('é'))).toBe(1000);
     });
   });
 });
