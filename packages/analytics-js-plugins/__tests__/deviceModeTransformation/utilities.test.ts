@@ -1809,6 +1809,19 @@ describe('Device Mode Transformation Utilities', () => {
       expect(getPayloadByteSize('abc')).toBe(3);
       expect(getPayloadByteSize(new Array(501).join('é'))).toBe(1000);
     });
+
+    it('should still count UTF-8 bytes accurately when TextEncoder is unavailable', () => {
+      const originalTextEncoder = globalThis.TextEncoder;
+      try {
+        (globalThis as any).TextEncoder = undefined;
+        expect(getPayloadByteSize('abc')).toBe(3);
+        expect(getPayloadByteSize(new Array(501).join('é'))).toBe(1000);
+        expect(getPayloadByteSize('€')).toBe(3);
+        expect(getPayloadByteSize('🚀')).toBe(4);
+      } finally {
+        (globalThis as any).TextEncoder = originalTextEncoder;
+      }
+    });
   });
 
   describe('sendTransformedEventToDestinations response order compatibility', () => {

@@ -1063,5 +1063,51 @@ describe('Device mode transformation plugin', () => {
 
       queue.stop();
     });
+
+    it('should dispatch an oversized singleton event immediately without waiting for flushInterval', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 1,
+          maxSize: 500,
+          flushInterval: 1000,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        sentPayloads.push(JSON.parse(options.data));
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      queue.start();
+
+      const oversizedEvent = {
+        ...makeEvent('1'),
+        properties: { blob: new Array(1001).join('x') },
+      } as unknown as RudderEvent;
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        oversizedEvent,
+        [destinations[0]],
+      );
+
+      expect(sentPayloads).toHaveLength(1);
+      expect(sentPayloads[0].batch).toHaveLength(1);
+      expect(sentPayloads[0].batch[0].event.messageId).toBe('msg_1');
+
+      queue.stop();
+    });
   });
 });

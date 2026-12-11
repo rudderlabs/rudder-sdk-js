@@ -397,6 +397,22 @@ class RetryQueue implements IQueue<QueueItemData> {
           }
         }
 
+        // If splitting retained a single item that already satisfies batch criteria on its own
+        // (for example, an oversized singleton or maxItems === 1), dispatch the prefix first
+        // and immediately dispatch the retained item as its own batch too.
+        if (batchQueue.length > 0 && curEntry) {
+          const retainedDispatchInfo = this.getBatchDispatchInfo(batchQueue);
+          if (retainedDispatchInfo.criteriaMet) {
+            this.pushToMainQueue(curEntry);
+            const isRetainedReclaimed = batchQueue.every(queueItem => queueItem.reclaimed);
+            const retainedItems = batchQueue.map(queueItem => queueItem.item);
+            curEntry = isRetainedReclaimed
+              ? this.genQueueItem(retainedItems, BATCH_QUEUE_ITEM_TYPE, true)
+              : this.genQueueItem(retainedItems, BATCH_QUEUE_ITEM_TYPE);
+            batchQueue = [];
+          }
+        }
+
         // re-attach the timeout handler
         this.scheduleFlushBatch();
       }
@@ -528,6 +544,14 @@ class RetryQueue implements IQueue<QueueItemData> {
     }
 
     if (sizeCriteriaExceeded) {
+      // A single event that exceeds maxSize on its own cannot be split further;
+      // dispatch it immediately instead of leaving it stranded until the flush timer.
+      if (batchItems.length === 1) {
+        return {
+          criteriaMet: true,
+          criteriaExceeded: false,
+        };
+      }
       return {
         criteriaMet: false,
         criteriaExceeded: true,
