@@ -1,0 +1,9 @@
+diff --git a/node_modules/glob/dist/commonjs/index.min.js b/node_modules/glob/dist/commonjs/index.min.js
+--- a/node_modules/glob/dist/commonjs/index.min.js
++++ b/node_modules/glob/dist/commonjs/index.min.js
+@@ -3 +3,4 @@
+-//# sourceMappingURL=index.min.js.map
++// Gatsby 5 and its plugins still call glob(pattern, [options], callback)
++// and use glob.sync through a CommonJS default import.
++module.exports = Object.assign(require('node:util').callbackify(exports.glob), exports);
++//# sourceMappingURL=./index.min.js.map
