@@ -70,6 +70,14 @@ env:
   # would then store a Cache-Control header that no cache honours.
   CACHE_CONTROL_NO_STORE: "no-store"
   CACHE_CONTROL_MAX_AGE: "max-age=3600"
+  # For the JS SDK's write-once versioned directories (/<version>/...) only.
+  # Their files never change, so a browser may keep them without revalidating.
+  # CloudFront holds them for a year and sends their Age, so a shorter max-age
+  # is already exceeded when a file arrives and every page load revalidates it.
+  # Never use this for a path that is written more than once: a browser cannot
+  # be made to drop its copy. No spaces: the value is substituted unquoted.
+  # Uploads use SDK_VERSION_CACHE_CONTROL, which the cache policy step sets.
+  CACHE_CONTROL_IMMUTABLE: "public,max-age=31536000,immutable"
   INTEGRATIONS_ZIP_FILE: "all_integration_sdks.tar.gz"
   PLUGINS_ZIP_FILE: "all_plugins.tar.gz"
   INTEGRATIONS_ARTIFACTS_BASE_PATH: "packages/analytics-js-integrations/dist/cdn"
@@ -220,6 +228,8 @@ jobs:
         id: cache_policy
         env:
           INPUT_ENVIRONMENT: ${{ inputs.environment }}
+          BUCKET_NAME: ${{ secrets.AWS_S3_BUCKET_NAME }}
+          AWS_MAX_ATTEMPTS: 10
         run: |
           if [ "$INPUT_ENVIRONMENT" == "production" ]; then
             echo "CACHE_CONTROL=${{ env.CACHE_CONTROL_NO_STORE }}" >> $GITHUB_ENV
@@ -227,8 +237,56 @@ jobs:
             echo "CACHE_CONTROL=${{ env.CACHE_CONTROL_MAX_AGE }}" >> $GITHUB_ENV
           fi
 
+          # A monorepo release does not always bump the SDK version, so this job
+          # can run again for a version directory that is already published.
+          # --no-overwrite leaves such a directory as it is, including the
+          # Cache-Control it was first uploaded with. A version that went out
+          # before the directories became immutable therefore keeps the old
+          # header for good, and the header check below has to expect that one.
+          #
+          # Any object already in the directory tells which header that is, also
+          # when an earlier upload stopped part of the way. Only an empty
+          # directory is a new version. S3 is asked rather than the CDN, and a
+          # failed call fails the step (bash -e): a guess here either blocks the
+          # release at the header check or mixes two headers in one directory.
+          if [ "$INPUT_ENVIRONMENT" == "production" ]; then
+            legacy_cache_control="${{ env.CACHE_CONTROL_MAX_AGE }}"
+            immutable_cache_control="${{ env.CACHE_CONTROL_IMMUTABLE }}"
+            version_prefix="${{ env.CURRENT_VERSION_VALUE }}/"
+
+            # --max-keys with --no-paginate, not --max-items: the CLI's own
+            # pagination prints a second line for the page token in text output.
+            existing_key=$(aws s3api list-objects-v2 --bucket "$BUCKET_NAME" --prefix "$version_prefix" --max-keys 1 --no-paginate --query 'Contents[0].Key' --output text)
+
+            if [ -z "$existing_key" ] || [ "$existing_key" = "None" ]; then
+              sdk_version_cache_control="$immutable_cache_control"
+            else
+              sdk_version_cache_control=$(aws s3api head-object --bucket "$BUCKET_NAME" --key "$existing_key" --query 'CacheControl' --output text)
+
+              case "$sdk_version_cache_control" in
+                "$legacy_cache_control" | "$immutable_cache_control")
+                  echo "::notice::${version_prefix} is already published with Cache-Control ${sdk_version_cache_control}. This run keeps that header."
+                  ;;
+                *)
+                  echo "::error::${existing_key} has Cache-Control '${sdk_version_cache_control}', which is neither of the headers a version directory is published with"
+                  exit 1
+                  ;;
+              esac
+            fi
+
+            echo "SDK_VERSION_CACHE_CONTROL=${sdk_version_cache_control}" >> "$GITHUB_ENV"
+          fi
+
+          # Beta paths (beta/PR-<number>/<sha>/) are per commit, so their files are never replaced.
+          if [ "$INPUT_ENVIRONMENT" == "beta" ]; then
+            echo "S3_DIR_NO_OVERWRITE=--no-overwrite" >> $GITHUB_ENV
+          fi
+
       # IMPORTANT: We're deliberately copying the artifacts to versioned directory ahead of
       # of the common production paths to avoid any downtime in production
+      #
+      # Versioned directories are write-once: --no-overwrite sends If-None-Match: *, so S3
+      # rejects any write over an existing file and the CLI skips it.
       - name: Copy SDK plugins and integrations artifacts to S3 (versioned directory)
         if: ${{ inputs.environment == 'production' }}
         env:
@@ -236,7 +294,7 @@ jobs:
         run: |
           s3_relative_path_prefix="${{ env.CURRENT_VERSION_VALUE }}"
           s3_path_prefix="s3://${{ secrets.AWS_S3_BUCKET_NAME }}/$s3_relative_path_prefix"
-          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }}"
+          copy_args="--recursive --cache-control ${{ env.SDK_VERSION_CACHE_CONTROL }} --no-overwrite"
 
           # Copy all the files to S3
           aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/legacy/js-integrations/ $s3_path_prefix/legacy/js-integrations/ $copy_args
@@ -252,25 +310,23 @@ jobs:
           ./scripts/list-sdk-components.sh ${{ secrets.AWS_S3_BUCKET_NAME }} $s3_relative_path_prefix/modern/plugins ${{ env.PLUGINS_HTML_FILE }} ${{ env.PLUGINS_ARTIFACTS_BASE_PATH }}/modern/plugins "Plugins" ${{ env.PLUGINS_ZIP_FILE }} "$BASE_CDN_URL"
 
           # Copy the HTML files to S3
-          aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/legacy/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} $s3_path_prefix/legacy/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }}
-          aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/modern/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} $s3_path_prefix/modern/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }}
-          aws s3 cp ${{ env.PLUGINS_ARTIFACTS_BASE_PATH }}/modern/plugins/${{ env.PLUGINS_HTML_FILE }} $s3_path_prefix/modern/plugins/${{ env.PLUGINS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }}
+          aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/legacy/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} $s3_path_prefix/legacy/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }} --no-overwrite
+          aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/modern/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} $s3_path_prefix/modern/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }} --no-overwrite
+          aws s3 cp ${{ env.PLUGINS_ARTIFACTS_BASE_PATH }}/modern/plugins/${{ env.PLUGINS_HTML_FILE }} $s3_path_prefix/modern/plugins/${{ env.PLUGINS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }} --no-overwrite
 
       - name: Copy SDK core artifacts to S3 (versioned directory)
         if: ${{ inputs.environment == 'production' }}
         run: |
           s3_relative_path_prefix="${{ env.CURRENT_VERSION_VALUE }}"
           s3_path_prefix="s3://${{ secrets.AWS_S3_BUCKET_NAME }}/$s3_relative_path_prefix"
-          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }}"
+          copy_args="--recursive --cache-control ${{ env.SDK_VERSION_CACHE_CONTROL }} --no-overwrite"
 
           # Copy all the files to S3
           aws s3 cp ${{ env.CORE_ARTIFACTS_BASE_PATH }}/legacy/iife/ $s3_path_prefix/legacy/ $copy_args
           aws s3 cp ${{ env.CORE_ARTIFACTS_BASE_PATH }}/modern/iife/ $s3_path_prefix/modern/ $copy_args
 
-      # Note: Although, it might seem like this step is not required when a new version is deployed,
-      # as these artifacts are copied for the first time, we're invalidating the cache for the case
-      # where a release only contains changes to the integrations or plugins or both and the new artifacts 
-      # are replaced with the old ones in the versioned directory.
+      # Versioned files are never replaced, so this only clears responses CloudFront cached
+      # before the upload (e.g. a 404 for a file requested too early).
       - name: Invalidate CloudFront cache for all the SDK artifacts (versioned directory)
         if: ${{ inputs.environment == 'production' }}
         run: |
@@ -285,15 +341,22 @@ jobs:
       # upload has to fail the job here -- deliberately before the core is
       # copied to the common production path below, which is the ordering the
       # versioned-first upload above exists to preserve.
-      - name: Verify published SDK plugin and integration artifacts (versioned directory)
+      - name: Verify published SDK artifacts (versioned directory)
         if: ${{ inputs.environment == 'production' }}
         uses: ./.github/actions/verify-cdn-artifacts
         with:
           base_cdn_url: ${{ inputs.base_cdn_url }}
+          # Without s3_dir_path this is the legacy and modern core of the
+          # versioned directory only. They are what the floating path is about
+          # to receive, so they are checked before it is written.
+          verify_core: 'true'
           verify_plugins: 'true'
           verify_integrations: 'true'
           sdk_version: ${{ env.CURRENT_VERSION_VALUE }}
           plugins_src: ${{ env.PLUGINS_ARTIFACTS_BASE_PATH }}/modern/plugins
+          # A browser keeps an immutable file for a year, so a wrong header has
+          # to stop the release here, before the core points anyone at it.
+          versioned_cache_control: ${{ env.SDK_VERSION_CACHE_CONTROL }}
 
       - name: Copy SDK plugins and integrations artifacts to S3
         # IMPORTANT: We're deliberately avoiding copying these artifacts for the production environment
@@ -312,7 +375,7 @@ jobs:
         run: |
           s3_relative_path_prefix="${S3_DIR_PATH}"
           s3_path_prefix="s3://${{ secrets.AWS_S3_BUCKET_NAME }}/$s3_relative_path_prefix"
-          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL }}"
+          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL }} ${{ env.S3_DIR_NO_OVERWRITE }}"
 
           # Copy all the files to S3
           aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/legacy/js-integrations/ $s3_path_prefix/legacy/js-integrations/ $copy_args
@@ -328,9 +391,9 @@ jobs:
           ./scripts/list-sdk-components.sh ${{ secrets.AWS_S3_BUCKET_NAME }} $s3_relative_path_prefix/modern/plugins ${{ env.PLUGINS_HTML_FILE }} ${{ env.PLUGINS_ARTIFACTS_BASE_PATH }}/modern/plugins "Plugins" ${{ env.PLUGINS_ZIP_FILE }} "$BASE_CDN_URL"
 
           # Copy the HTML files to S3
-          aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/legacy/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} $s3_path_prefix/legacy/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }}
-          aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/modern/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} $s3_path_prefix/modern/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }}
-          aws s3 cp ${{ env.PLUGINS_ARTIFACTS_BASE_PATH }}/modern/plugins/${{ env.PLUGINS_HTML_FILE }} $s3_path_prefix/modern/plugins/${{ env.PLUGINS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }}
+          aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/legacy/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} $s3_path_prefix/legacy/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }} ${{ env.S3_DIR_NO_OVERWRITE }}
+          aws s3 cp ${{ env.INTEGRATIONS_ARTIFACTS_BASE_PATH }}/modern/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} $s3_path_prefix/modern/js-integrations/${{ env.INTEGRATIONS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }} ${{ env.S3_DIR_NO_OVERWRITE }}
+          aws s3 cp ${{ env.PLUGINS_ARTIFACTS_BASE_PATH }}/modern/plugins/${{ env.PLUGINS_HTML_FILE }} $s3_path_prefix/modern/plugins/${{ env.PLUGINS_HTML_FILE }} --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }} ${{ env.S3_DIR_NO_OVERWRITE }}
       
       - name: Copy SDK core artifacts to S3
         env:
@@ -338,7 +401,7 @@ jobs:
         run: |
           s3_relative_path_prefix="${S3_DIR_PATH}"
           s3_path_prefix="s3://${{ secrets.AWS_S3_BUCKET_NAME }}/$s3_relative_path_prefix"
-          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL }}"
+          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL }} ${{ env.S3_DIR_NO_OVERWRITE }}"
 
           # Copy all the files to S3
           aws s3 cp ${{ env.CORE_ARTIFACTS_BASE_PATH }}/legacy/iife/ $s3_path_prefix/legacy/ $copy_args
@@ -465,6 +528,7 @@ jobs:
           # versioned prefix, and only production uploads one. Elsewhere this
           # stays a plain reachability check of the floating path.
           sdk_version: ${{ inputs.environment == 'production' && env.CURRENT_VERSION_VALUE || '' }}
+          versioned_cache_control: ${{ inputs.environment == 'production' && env.SDK_VERSION_CACHE_CONTROL || '' }}
 
       - name: Get Job URL
         id: get-job-url
@@ -552,7 +616,7 @@ jobs:
           core_sdk_path_prefix="packages/analytics-v1.1/dist/cdn"
           integration_sdks_path_prefix="packages/analytics-js-integrations/dist/cdn"
           s3_path_prefix="s3://${{ secrets.AWS_S3_BUCKET_NAME }}/${S3_DIR_PATH_LEGACY}"
-          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL }}"
+          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL }} ${{ env.S3_DIR_NO_OVERWRITE }}"
 
           aws s3 cp $core_sdk_path_prefix/legacy/ $s3_path_prefix/ $copy_args
           aws s3 cp $core_sdk_path_prefix/modern/ $s3_path_prefix/modern/ $copy_args
@@ -574,7 +638,7 @@ jobs:
           core_sdk_path_prefix="packages/analytics-v1.1/dist/cdn"
           integration_sdks_path_prefix="packages/analytics-js-integrations/dist/cdn"
           s3_path_prefix="s3://${{ secrets.AWS_S3_BUCKET_NAME }}/${{ env.CURRENT_VERSION_V1_VALUE }}"
-          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }}"
+          copy_args="--recursive --cache-control ${{ env.CACHE_CONTROL_MAX_AGE }} --no-overwrite"
 
           aws s3 cp $core_sdk_path_prefix/legacy/ $s3_path_prefix/ $copy_args
           aws s3 cp $core_sdk_path_prefix/modern/ $s3_path_prefix/modern/ $copy_args
@@ -582,10 +646,8 @@ jobs:
           aws s3 cp $integration_sdks_path_prefix/legacy/js-integrations/ $s3_path_prefix/js-integrations/ $copy_args
           aws s3 cp $integration_sdks_path_prefix/modern/js-integrations/ $s3_path_prefix/modern/js-integrations/ $copy_args
 
-      # Note: Although, it might seem like this step is not required when a new version is deployed,
-      # as these artifacts are copied for the first time, we're invalidating the cache for the case
-      # where a release only contains changes to the integrations or plugins or both and the new artifacts 
-      # are replaced with the old ones in the versioned directory.
+      # Versioned files are never replaced, so this only clears responses CloudFront cached
+      # before the upload (e.g. a 404 for a file requested too early).
       # 
       # These version directory artifacts of legacy SDK are not actually used in production but to be in parity with the v3 SDK 
       # we're performing the same operation.

@@ -1,4 +1,4 @@
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { DISPLAY_NAME, NAME } from './constants';
 import Logger from '../../utils/logger';
 import { GENERIC_FALSE_VALUES, GENERIC_TRUE_VALUES } from '../../utils/constants';

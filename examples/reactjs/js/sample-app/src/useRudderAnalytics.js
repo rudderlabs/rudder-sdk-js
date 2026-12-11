@@ -23,9 +23,9 @@ const useRudderAnalytics = () => {
         initializationPromise = (async () => {
           const analyticsInstance = new RudderAnalytics();
 
-          const writeKey = process.env.REACT_APP_RUDDERSTACK_WRITE_KEY;
-          const dataplaneUrl = process.env.REACT_APP_RUDDERSTACK_DATAPLANE_URL;
-          const configUrl = process.env.REACT_APP_RUDDERSTACK_CONFIG_URL;
+          const writeKey = import.meta.env.VITE_RUDDERSTACK_WRITE_KEY;
+          const dataplaneUrl = import.meta.env.VITE_RUDDERSTACK_DATAPLANE_URL;
+          const configUrl = import.meta.env.VITE_RUDDERSTACK_CONFIG_URL;
 
           if (!writeKey || !dataplaneUrl) {
             console.error(`

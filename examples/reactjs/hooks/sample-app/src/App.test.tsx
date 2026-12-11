@@ -1,9 +1,10 @@
+import { expect, test, vi } from 'vitest';
 import React from 'react';
 import { render, waitFor } from '@testing-library/react';
 import App from './App';
 
 // Mock the useRudderAnalytics hook
-jest.mock('./useRudderAnalytics', () => {
+vi.mock('./useRudderAnalytics', () => {
   return {
     __esModule: true,
     default: () => undefined // Return undefined instead of an actual analytics instance
