@@ -1111,6 +1111,40 @@ describe('Queue', () => {
       );
     });
 
+    it('keeps both parts of a size split when replaying a buffered batch', () => {
+      donor.addItem('prefix');
+      donor.addItem(oversized);
+
+      receiver.reclaim(donor.store);
+
+      expect(receiver.processQueueCb).toHaveBeenCalledWith(
+        ['prefix'],
+        expect.any(Function),
+        expect.objectContaining({ reclaimed: true }),
+      );
+      expect(receiver.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: [oversized], reclaimed: true }),
+      ]);
+      expect(receiver.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([]);
+    });
+
+    it('splits a pending batch when the item limit decreases before replay', () => {
+      receiver.addItem('pending');
+      receiver.configureBatchMode({ batch: { enabled: true, maxItems: 1 } });
+      donor.addItem('reclaimed');
+
+      receiver.reclaim(donor.store);
+
+      expect(receiver.processQueueCb).toHaveBeenCalledWith(
+        ['pending'],
+        expect.any(Function),
+        expect.objectContaining({ reclaimed: false }),
+      );
+      expect(receiver.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: ['reclaimed'], reclaimed: true }),
+      ]);
+    });
+
     it('bounds the waiting queue when a donor has both queued and buffered events', () => {
       receiver.addItem(oversized);
       donor.addItem('earlier');

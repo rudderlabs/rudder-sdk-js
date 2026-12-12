@@ -1380,6 +1380,37 @@ describe('Device Mode Transformation Utilities', () => {
       mockPluginsManager.invokeSingle = jest.fn();
     });
 
+    it('skips a missing destination and delivers to the next initialized destination', () => {
+      // @ts-expect-error Simulate an incomplete destination list at runtime.
+      mockState.nativeDestinations.initializedDestinations.value = [undefined, ...mockDestinations];
+      const transformed = { ...event1, transformed: true };
+      const result = JSON.stringify({
+        transformedBatch: [
+          { id: 'dest2', payload: [{ orderNo: 1, status: '200', event: transformed }] },
+        ],
+      });
+
+      sendTransformedEventsToDestinations(
+        mockState,
+        mockPluginsManager,
+        [{ orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 }],
+        result,
+        200,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(1);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledWith(
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        transformed,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+
     it('should deliver transformed events per destination for a multi-event batch', () => {
       const tEvent1 = { ...event1, transformed: true };
       const tEvent2 = { ...event2, transformed: true };

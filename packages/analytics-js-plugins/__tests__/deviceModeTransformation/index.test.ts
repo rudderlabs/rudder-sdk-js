@@ -713,6 +713,42 @@ describe('Device mode transformation plugin', () => {
       expect(queue.batch.enabled).toBe(false);
     });
 
+    it('finishes an invalid batch without sending or retrying it and processes the next batch', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: { enabled: true, maxItems: 1 },
+      };
+      const plugin = DeviceModeTransformation().transformEvent as ExtensionPoint;
+      const queue = plugin.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+      defaultHttpClient.getAsyncData.mockImplementation(({ callback }) => {
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      queue.start();
+      try {
+        queue.addItem({ event: makeEvent('invalid'), token: authToken });
+        expect(defaultErrorHandler.onError).toHaveBeenCalledWith(
+          expect.objectContaining({
+            customMessage: expect.stringContaining('Invalid destination IDs'),
+          }),
+        );
+        expect(defaultHttpClient.getAsyncData).not.toHaveBeenCalled();
+        expect(queue.getStorageEntry('inProgress')).toEqual({});
+        expect(queue.getStorageEntry('queue')).toEqual([]);
+
+        plugin.enqueue?.(state, queue, makeEvent('valid'), destinations);
+        expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
+      } finally {
+        queue.stop();
+      }
+    });
+
     it('should batch events up to maxItems and send a single /transform request with sequential orderNo', () => {
       state.loadOptions.value.transformationQueueOptions = {
         batch: {
