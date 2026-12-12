@@ -15,12 +15,11 @@ import {
   getDestinationId,
   getNormalizedTransformationQueueOptions,
   getPayloadByteSize,
-  sendTransformedBatchToDestinations,
-  sendTransformedEventToDestinations,
+  hasValidDestinationIds,
+  sendTransformedEventsToDestinations,
 } from './utilities';
 import { getDMTDeliveryPayload } from '../utilities/eventsDelivery';
-import { DMT_PLUGIN, QUEUE_NAME, REQUEST_TIMEOUT_MS } from './constants';
-import { DMT_INVALID_DESTINATION_IDS_ERROR } from './logMessages';
+import { QUEUE_NAME, REQUEST_TIMEOUT_MS } from './constants';
 import { RetryQueue } from '../utilities/retryQueue/RetryQueue';
 import type { DoneCallback, IQueue, QueueProcessCallbackInfo } from '../types/plugins';
 import type { TransformationQueueItemData, TransformationRetryQueueItemData } from './types';
@@ -65,18 +64,7 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
           qItemProcessInfo: QueueProcessCallbackInfo,
         ) => {
           const entries = Array.isArray(item) ? item : [item];
-          const validItems = entries.filter(entry => {
-            if (Array.isArray(entry?.destinationIds)) {
-              return true;
-            }
-            const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR('Dropping the event');
-            void errorHandler?.onError({
-              error: new Error(errMessage),
-              context: DMT_PLUGIN,
-              customMessage: errMessage,
-            });
-            return false;
-          });
+          const validItems = entries.filter(entry => hasValidDestinationIds(entry, errorHandler));
           if (validItems.length === 0) {
             done(null);
             return;
@@ -104,29 +92,15 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
                 return;
               }
 
-              const status = details?.xhr?.status;
-              if (Array.isArray(item)) {
-                sendTransformedBatchToDestinations(
-                  state,
-                  pluginsManager,
-                  payload.batch,
-                  result,
-                  status,
-                  errorHandler,
-                  logger,
-                );
-              } else {
-                sendTransformedEventToDestinations(
-                  state,
-                  pluginsManager,
-                  item.destinationIds,
-                  result,
-                  status,
-                  item.event,
-                  errorHandler,
-                  logger,
-                );
-              }
+              sendTransformedEventsToDestinations(
+                state,
+                pluginsManager,
+                Array.isArray(item) ? payload.batch : payload.batch[0]!,
+                result,
+                details?.xhr?.status,
+                errorHandler,
+                logger,
+              );
               done(null);
             },
           });

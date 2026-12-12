@@ -1,4 +1,3 @@
-/* eslint-disable no-plusplus */
 import { batch } from '@preact/signals-core';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
@@ -201,7 +200,7 @@ describe('Device mode transformation plugin', () => {
 
     const mockSendTransformedEventToDestinations = jest.spyOn(
       utils,
-      'sendTransformedEventToDestinations',
+      'sendTransformedEventsToDestinations',
     );
 
     const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
@@ -237,10 +236,9 @@ describe('Device mode transformation plugin', () => {
     expect(mockSendTransformedEventToDestinations).toHaveBeenCalledWith(
       state,
       defaultPluginsManager,
-      destinationIds,
+      { orderNo: 1, destinationIds, event },
       JSON.stringify(dmtSuccessResponse),
       200,
-      event,
       defaultErrorHandler,
       defaultLogger,
     );
@@ -256,7 +254,7 @@ describe('Device mode transformation plugin', () => {
 
     const mockSendTransformedEventToDestinations = jest.spyOn(
       utils,
-      'sendTransformedEventToDestinations',
+      'sendTransformedEventsToDestinations',
     );
 
     const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
@@ -492,7 +490,7 @@ describe('Device mode transformation plugin', () => {
 
       const mockSendTransformedEventToDestinations = jest.spyOn(
         utils,
-        'sendTransformedEventToDestinations',
+        'sendTransformedEventsToDestinations',
       );
 
       const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
@@ -558,10 +556,9 @@ describe('Device mode transformation plugin', () => {
       expect(mockSendTransformedEventToDestinations).toHaveBeenCalledWith(
         state,
         defaultPluginsManager,
-        ['id4'], // Original ID used for transformation
+        { orderNo: 1, destinationIds: ['id4'], event }, // Original ID used for transformation
         JSON.stringify(dmtSuccessResponseForCloned),
         200,
-        event,
         defaultErrorHandler,
         defaultLogger,
       );
@@ -744,7 +741,7 @@ describe('Device mode transformation plugin', () => {
         );
       });
 
-      const sendBatchSpy = jest.spyOn(utils, 'sendTransformedBatchToDestinations');
+      const sendBatchSpy = jest.spyOn(utils, 'sendTransformedEventsToDestinations');
       const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
         state,
         defaultPluginsManager,
@@ -836,6 +833,56 @@ describe('Device mode transformation plugin', () => {
       queue.stop();
     });
 
+    it('should respect the destination error policy on HTTP 404 for a one-event batch', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: { enabled: true, maxItems: 1 },
+      };
+      defaultHttpClient.getAsyncData.mockImplementation(({ callback }) => {
+        callback(false, { error: 'Not Found', xhr: { status: 404 } });
+      });
+
+      const originalDestinations = state.nativeDestinations.initializedDestinations.value;
+      const plugin = DeviceModeTransformation().transformEvent as ExtensionPoint;
+      const queue = plugin.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+      const event = makeEvent('1');
+      try {
+        state.nativeDestinations.initializedDestinations.value = destinations.map(dest => ({
+          ...dest,
+          enabled: true,
+          config: {
+            blacklistedEvents: [],
+            whitelistedEvents: [],
+            eventFilteringOption: 'disable',
+            consentManagement: [],
+            connectionMode: 'device',
+          },
+        }));
+        defaultPluginsManager.invokeSingle.mockClear();
+        queue.start();
+        plugin.enqueue?.(state, queue, event, destinations);
+
+        expect(defaultPluginsManager.invokeSingle).toHaveBeenCalledTimes(1);
+        expect(defaultPluginsManager.invokeSingle).toHaveBeenCalledWith(
+          'destinationsEventsQueue.enqueueEventToDestination',
+          state,
+          event,
+          expect.objectContaining({ id: 'id2' }),
+          defaultErrorHandler,
+          defaultLogger,
+        );
+      } finally {
+        queue.stop();
+        state.nativeDestinations.initializedDestinations.value = originalDestinations;
+      }
+    });
+
     it('should flush pending batch before enqueueing an event with a different authToken', () => {
       state.loadOptions.value.transformationQueueOptions = {
         batch: {
@@ -905,7 +952,7 @@ describe('Device mode transformation plugin', () => {
         callback(false, { error: 'gateway error', xhr: { status: 502 } });
       });
 
-      const sendBatchSpy = jest.spyOn(utils, 'sendTransformedBatchToDestinations');
+      const sendBatchSpy = jest.spyOn(utils, 'sendTransformedEventsToDestinations');
       const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
         state,
         defaultPluginsManager,

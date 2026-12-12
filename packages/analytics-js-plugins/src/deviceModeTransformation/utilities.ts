@@ -1,5 +1,3 @@
-import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
-import type { Nullable } from '@rudderstack/analytics-js-common/types/Nullable';
 import type { Destination } from '@rudderstack/analytics-js-common/types/Destination';
 import type { ApplicationState } from '@rudderstack/analytics-js-common/types/ApplicationState';
 import type { IPluginsManager } from '@rudderstack/analytics-js-common/types/PluginsManager';
@@ -15,9 +13,7 @@ import type {
   TransformationQueueItemData,
   TransformationRequestPayload,
   TransformationResponsePayload,
-  TransformedBatch,
   TransformedEvent,
-  TransformedPayload,
 } from './types';
 import {
   DEFAULT_DMT_BATCH_FLUSH_INTERVAL_MS,
@@ -95,17 +91,6 @@ const createBatchPayload = (
 });
 
 /**
- * A helper function that will take rudderEvent and generate
- * a batch payload that will be sent to transformation server
- *
- */
-const createPayload = (
-  event: RudderEvent,
-  destinationIds: string[],
-  token: Nullable<string>,
-): TransformationRequestPayload => createBatchPayload([{ event, destinationIds, token }]);
-
-/**
  * Helper function to get destination identifier consistently
  */
 const getDestinationId = (dest: Destination): string => dest.originalId ?? dest.id;
@@ -124,78 +109,74 @@ const logOncePerDestination = (
   }
 };
 
-const getTransformationFailureReason = (status: string): string =>
-  status === '410' ? 'Transformation is not available' : 'Unknown';
-
 const handleStatus200ForDestination = (
   dest: Destination,
   destinationId: string,
-  destEntries: BatchPayloadData[],
-  result: any,
+  input: BatchPayloadData[] | BatchPayloadData,
+  result: string,
   loggedDestinations: string[],
   logger?: ILogger,
 ): TransformedEvent[] => {
   const response: TransformationResponsePayload = JSON.parse(result);
-  const destTransformedResult = response.transformedBatch.find(
-    (e: TransformedBatch) => e.id === destinationId,
-  );
+  const payload =
+    response.transformedBatch.find(entry => entry.id === destinationId)?.payload ?? [];
+  const propagate = dest.propagateEventsUntransformedOnError === true;
+  const failure = payload.find(entry => entry.status !== '200');
+  const logFailure = (ambiguous = false) => {
+    if (!failure) {
+      return;
+    }
+    logOncePerDestination(destinationId, loggedDestinations, () => {
+      const sendOriginal = propagate && !ambiguous;
+      const action = sendOriginal ? ACTION_TO_SEND_UNTRANSFORMED_EVENT : ACTION_TO_DROP_EVENT;
+      logger?.[sendOriginal ? 'warn' : 'error'](
+        DMT_TRANSFORMATION_UNSUCCESSFUL_ERROR(
+          DMT_PLUGIN,
+          dest.displayName,
+          destinationId,
+          failure.status === '410' ? 'Transformation is not available' : 'Unknown',
+          ambiguous ? 'Dropping unmatched failures to avoid duplicate delivery' : action,
+        ),
+      );
+    });
+  };
+
+  const eventsToSend: TransformedEvent[] = [];
+  if (!Array.isArray(input)) {
+    // Preserve server response order and per-result fallback for unbatched requests.
+    logFailure();
+    payload.forEach(entry => {
+      if (entry.status === '200') {
+        eventsToSend.push(entry.event);
+      } else if (propagate) {
+        eventsToSend.push(input.event);
+      }
+    });
+    return eventsToSend;
+  }
 
   // Keep a slot for every targeted input, including filtered results.
   const results = new Map<number, TransformedEvent[]>();
-  destEntries.forEach(({ orderNo }) => results.set(orderNo, []));
+  input.forEach(({ orderNo }) => results.set(orderNo, []));
   const failures = new Set<number>();
   const unmatchedSuccesses: TransformedEvent[] = [];
   let unmatchedFailure = false;
-  let failure: TransformedPayload | undefined;
 
-  destTransformedResult?.payload.forEach(tEvent => {
+  payload.forEach(tEvent => {
     const matched = results.get(tEvent.orderNo);
     if (tEvent.status === '200') {
       (matched ?? unmatchedSuccesses).push(tEvent.event);
+    } else if (matched) {
+      failures.add(tEvent.orderNo);
     } else {
-      failure ??= tEvent;
-      if (matched) {
-        failures.add(tEvent.orderNo);
-      } else {
-        unmatchedFailure = true;
-      }
+      unmatchedFailure = true;
     }
   });
 
   // An unmatched success can belong to any input. Replaying all originals could duplicate it.
-  const propagate = dest.propagateEventsUntransformedOnError === true;
   const ambiguous = unmatchedFailure && unmatchedSuccesses.length > 0;
-  if (failure) {
-    const reason = getTransformationFailureReason(failure.status);
-    logOncePerDestination(destinationId, loggedDestinations, () => {
-      if (propagate && !ambiguous) {
-        logger?.warn(
-          DMT_TRANSFORMATION_UNSUCCESSFUL_ERROR(
-            DMT_PLUGIN,
-            dest.displayName,
-            destinationId,
-            reason,
-            ACTION_TO_SEND_UNTRANSFORMED_EVENT,
-          ),
-        );
-      } else {
-        logger?.error(
-          DMT_TRANSFORMATION_UNSUCCESSFUL_ERROR(
-            DMT_PLUGIN,
-            dest.displayName,
-            destinationId,
-            reason,
-            ambiguous
-              ? 'Dropping unmatched failures to avoid duplicate delivery'
-              : ACTION_TO_DROP_EVENT,
-          ),
-        );
-      }
-    });
-  }
-
-  const eventsToSend: TransformedEvent[] = [];
-  destEntries.forEach(({ orderNo, event }) => {
+  logFailure(ambiguous);
+  input.forEach(({ orderNo, event }) => {
     const matched = results.get(orderNo)!;
     if (matched.length > 0) {
       eventsToSend.push(...matched);
@@ -214,33 +195,19 @@ const handleRequestFailureForDestination = (
   loggedDestinations: string[],
   logger?: ILogger,
 ): TransformedEvent[] => {
-  if (dest.propagateEventsUntransformedOnError === true) {
-    logOncePerDestination(destinationId, loggedDestinations, () => {
-      logger?.warn(
-        DMT_REQUEST_FAILED_ERROR(
-          DMT_PLUGIN,
-          dest.displayName,
-          destinationId,
-          status,
-          ACTION_TO_SEND_UNTRANSFORMED_EVENT,
-        ),
-      );
-    });
-    return destEntries.map(entry => entry.event);
-  }
-
+  const propagate = dest.propagateEventsUntransformedOnError === true;
   logOncePerDestination(destinationId, loggedDestinations, () => {
-    logger?.error(
+    logger?.[propagate ? 'warn' : 'error'](
       DMT_REQUEST_FAILED_ERROR(
         DMT_PLUGIN,
         dest.displayName,
         destinationId,
         status,
-        ACTION_TO_DROP_EVENT,
+        propagate ? ACTION_TO_SEND_UNTRANSFORMED_EVENT : ACTION_TO_DROP_EVENT,
       ),
     );
   });
-  return [];
+  return propagate ? destEntries.map(entry => entry.event) : [];
 };
 
 const deliverEventsToDestination = (
@@ -258,57 +225,23 @@ const deliverEventsToDestination = (
   });
 };
 
-const handleSingleEventStatus200 = (
-  dest: Destination,
-  destinationId: string,
-  event: RudderEvent,
-  result: any,
-  loggedDestinations: string[],
-  logger?: ILogger,
-): TransformedEvent[] => {
-  const eventsToSend: TransformedEvent[] = [];
-  const response: TransformationResponsePayload = JSON.parse(result);
-  const destTransformedResult = response.transformedBatch.find(
-    (e: TransformedBatch) => e.id === destinationId,
-  );
-  destTransformedResult?.payload.forEach((tEvent: TransformedPayload) => {
-    if (tEvent.status === '200') {
-      eventsToSend.push(tEvent.event);
-      return;
-    }
-
-    const reason = getTransformationFailureReason(tEvent.status);
-    if (dest.propagateEventsUntransformedOnError === true) {
-      eventsToSend.push(event);
-      logOncePerDestination(destinationId, loggedDestinations, () => {
-        logger?.warn(
-          DMT_TRANSFORMATION_UNSUCCESSFUL_ERROR(
-            DMT_PLUGIN,
-            dest.displayName,
-            destinationId,
-            reason,
-            ACTION_TO_SEND_UNTRANSFORMED_EVENT,
-          ),
-        );
-      });
-    } else {
-      logOncePerDestination(destinationId, loggedDestinations, () => {
-        logger?.error(
-          DMT_TRANSFORMATION_UNSUCCESSFUL_ERROR(
-            DMT_PLUGIN,
-            dest.displayName,
-            destinationId,
-            reason,
-            ACTION_TO_DROP_EVENT,
-          ),
-        );
-      });
-    }
+const hasValidDestinationIds = (
+  entry: BatchPayloadData | TransformationQueueItemData,
+  errorHandler?: IErrorHandler,
+): boolean => {
+  if (Array.isArray(entry?.destinationIds)) {
+    return true;
+  }
+  const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR(ACTION_TO_DROP_EVENT);
+  void errorHandler?.onError({
+    error: new Error(errMessage),
+    context: DMT_PLUGIN,
+    customMessage: errMessage,
   });
-  return eventsToSend;
+  return false;
 };
 
-const sendTransformedBatchToDestinations = (
+const sendTransformedEventsToDestinations = (
   state: ApplicationState,
   pluginsManager: IPluginsManager,
   input: BatchPayloadData[] | BatchPayloadData,
@@ -318,18 +251,9 @@ const sendTransformedBatchToDestinations = (
   logger?: ILogger,
 ) => {
   // A one-item batch still uses the batch fallback policy, including for HTTP 404.
-  const entries = (Array.isArray(input) ? input : [input]).filter(entry => {
-    if (Array.isArray(entry.destinationIds)) {
-      return true;
-    }
-    const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR(ACTION_TO_DROP_EVENT);
-    void errorHandler?.onError({
-      error: new Error(errMessage),
-      context: DMT_PLUGIN,
-      customMessage: errMessage,
-    });
-    return false;
-  });
+  const entries = (Array.isArray(input) ? input : [input]).filter(entry =>
+    hasValidDestinationIds(entry, errorHandler),
+  );
 
   const destinations = state.nativeDestinations.initializedDestinations.value;
   const loggedDestinations: string[] = [];
@@ -346,23 +270,14 @@ const sendTransformedBatchToDestinations = (
     try {
       let eventsToSend: TransformedEvent[];
       if (status === 200) {
-        eventsToSend = Array.isArray(input)
-          ? handleStatus200ForDestination(
-              dest,
-              destinationId,
-              destEntries,
-              result,
-              loggedDestinations,
-              logger,
-            )
-          : handleSingleEventStatus200(
-              dest,
-              destinationId,
-              input.event,
-              result,
-              loggedDestinations,
-              logger,
-            );
+        eventsToSend = handleStatus200ForDestination(
+          dest,
+          destinationId,
+          Array.isArray(input) ? destEntries : input,
+          result,
+          loggedDestinations,
+          logger,
+        );
       } else if (status === 404 && !Array.isArray(input)) {
         logOncePerDestination(destinationId, loggedDestinations, () => {
           logger?.warn(DMT_SERVER_ACCESS_DENIED_WARNING(DMT_PLUGIN));
@@ -390,61 +305,18 @@ const sendTransformedBatchToDestinations = (
   });
 };
 
-const sendTransformedEventToDestinations = (
-  state: ApplicationState,
-  pluginsManager: IPluginsManager,
-  destinationIds: string[],
-  result: any,
-  status: number | undefined,
-  event: RudderEvent,
-  errorHandler?: IErrorHandler,
-  logger?: ILogger,
-) =>
-  sendTransformedBatchToDestinations(
-    state,
-    pluginsManager,
-    { orderNo: 1, destinationIds, event },
-    result,
-    status,
-    errorHandler,
-    logger,
-  );
-
-const getUtf8ByteLengthFallback = (value: string): number => {
-  let bytes = 0;
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code < 0x80) {
-      bytes += 1;
-    } else if (code < 0x800) {
-      bytes += 2;
-    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
-      const next = value.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        i += 1;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
-};
-
+// Blob encodes string parts as UTF-8 even in browsers that lack TextEncoder.
 const getPayloadByteSize = (payload: string): number =>
   typeof TextEncoder === 'function'
     ? new TextEncoder().encode(payload).length
-    : getUtf8ByteLengthFallback(payload);
+    : new Blob([payload]).size;
 
 export {
   getNormalizedTransformationQueueOptions,
   getPayloadByteSize,
   createBatchPayload,
-  createPayload,
-  sendTransformedBatchToDestinations,
-  sendTransformedEventToDestinations,
+  hasValidDestinationIds,
+  sendTransformedEventsToDestinations,
   logOncePerDestination,
   getDestinationId,
 };
