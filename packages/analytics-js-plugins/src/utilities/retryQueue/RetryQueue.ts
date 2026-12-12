@@ -576,8 +576,9 @@ class RetryQueue implements IQueue<QueueItemData> {
     let queue =
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
     if (reclaimed) {
-      // Batch replay may already have dispatched, retried or evicted entries.
-      // Merge with the live queue and keep newly promoted batches last on ties.
+      // Replay already applies maxItems in pushToMainQueue. Merge the donor's
+      // queued and in-progress work afterwards so it isn't evicted a second time.
+      // On equal timestamps, keep the donor's earlier work ahead of replayed batches.
       queue = (replayedBatch ? reclaimed.concat(queue) : queue.concat(reclaimed)).sort(sortByTime);
     }
     const now = this.schedule.now();
@@ -645,10 +646,6 @@ class RetryQueue implements IQueue<QueueItemData> {
       }
     }
 
-    // Fill available processing slots before enforcing the waiting queue limit.
-    if (replayedBatch && queue.length > this.maxItems) {
-      queue = queue.slice(-this.maxItems);
-    }
     this.setStorageEntry(QueueStatuses.QUEUE, queue);
     this.setStorageEntry(QueueStatuses.IN_PROGRESS, inProgress);
 

@@ -1145,7 +1145,7 @@ describe('Queue', () => {
       ]);
     });
 
-    it('bounds the waiting queue when a donor has both queued and buffered events', () => {
+    it('keeps earlier donor work alongside a promoted batch when all slots are occupied', () => {
       receiver.addItem(oversized);
       donor.addItem('earlier');
       donor.flushBatch();
@@ -1154,7 +1154,29 @@ describe('Queue', () => {
       receiver.reclaim(donor.store);
 
       expect(receiver.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: ['earlier'], reclaimed: true }),
         expect.objectContaining({ item: [oversized], reclaimed: true }),
+      ]);
+    });
+
+    it('preserves queued and in-progress donor work when replay leaves an event buffered', () => {
+      receiver.addItem(oversized);
+      donor.addItem('in progress');
+      donor.flushBatch();
+      donor.start();
+      donor.stop();
+      donor.addItem('queued');
+      donor.flushBatch();
+      donor.addItem('buffered');
+
+      receiver.reclaim(donor.store);
+
+      expect(receiver.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: ['queued'], attemptNumber: 0, reclaimed: true }),
+        expect.objectContaining({ item: ['in progress'], attemptNumber: 1, reclaimed: true }),
+      ]);
+      expect(receiver.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([
+        expect.objectContaining({ item: 'buffered', reclaimed: true }),
       ]);
     });
 
