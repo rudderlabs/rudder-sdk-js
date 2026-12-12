@@ -1,4 +1,3 @@
-/* eslint-disable no-plusplus */
 import { batch } from '@preact/signals-core';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
@@ -201,7 +200,7 @@ describe('Device mode transformation plugin', () => {
 
     const mockSendTransformedEventToDestinations = jest.spyOn(
       utils,
-      'sendTransformedEventToDestinations',
+      'sendTransformedEventsToDestinations',
     );
 
     const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
@@ -237,10 +236,9 @@ describe('Device mode transformation plugin', () => {
     expect(mockSendTransformedEventToDestinations).toHaveBeenCalledWith(
       state,
       defaultPluginsManager,
-      destinationIds,
+      { orderNo: 1, destinationIds, event },
       JSON.stringify(dmtSuccessResponse),
       200,
-      event,
       defaultErrorHandler,
       defaultLogger,
     );
@@ -256,7 +254,7 @@ describe('Device mode transformation plugin', () => {
 
     const mockSendTransformedEventToDestinations = jest.spyOn(
       utils,
-      'sendTransformedEventToDestinations',
+      'sendTransformedEventsToDestinations',
     );
 
     const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
@@ -492,7 +490,7 @@ describe('Device mode transformation plugin', () => {
 
       const mockSendTransformedEventToDestinations = jest.spyOn(
         utils,
-        'sendTransformedEventToDestinations',
+        'sendTransformedEventsToDestinations',
       );
 
       const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
@@ -558,10 +556,9 @@ describe('Device mode transformation plugin', () => {
       expect(mockSendTransformedEventToDestinations).toHaveBeenCalledWith(
         state,
         defaultPluginsManager,
-        ['id4'], // Original ID used for transformation
+        { orderNo: 1, destinationIds: ['id4'], event }, // Original ID used for transformation
         JSON.stringify(dmtSuccessResponseForCloned),
         200,
-        event,
         defaultErrorHandler,
         defaultLogger,
       );
@@ -680,5 +677,630 @@ describe('Device mode transformation plugin', () => {
 
       addItemSpy.mockRestore();
     });
+  });
+
+  describe('Opt-in transformation request batching', () => {
+    const makeEvent = (id: string) =>
+      ({
+        type: 'track',
+        event: `event_${id}`,
+        userId: 'test',
+        properties: { id },
+        anonymousId: 'sampleAnonId',
+        messageId: `msg_${id}`,
+        originalTimestamp: '2026-12-10T00:00:00Z',
+      }) as unknown as RudderEvent;
+
+    afterEach(() => {
+      jest.useRealTimers();
+      state.loadOptions.value.transformationQueueOptions = {};
+      state.session.authToken.value = authToken;
+      defaultHttpClient.getAsyncData.mockRestore();
+      jest.restoreAllMocks();
+    });
+
+    it('should keep batching disabled by default when transformationQueueOptions is not set', () => {
+      state.loadOptions.value.transformationQueueOptions = {};
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      expect(queue.batch.enabled).toBe(false);
+    });
+
+    it('finishes an invalid batch without sending or retrying it and processes the next batch', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: { enabled: true, maxItems: 1 },
+      };
+      const plugin = DeviceModeTransformation().transformEvent as ExtensionPoint;
+      const queue = plugin.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+      defaultHttpClient.getAsyncData.mockImplementation(({ callback }) => {
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      queue.start();
+      try {
+        queue.addItem({ event: makeEvent('invalid'), token: authToken });
+        expect(defaultErrorHandler.onError).toHaveBeenCalledWith(
+          expect.objectContaining({
+            customMessage: expect.stringContaining('Invalid destination IDs'),
+          }),
+        );
+        expect(defaultHttpClient.getAsyncData).not.toHaveBeenCalled();
+        expect(queue.getStorageEntry('inProgress')).toEqual({});
+        expect(queue.getStorageEntry('queue')).toEqual([]);
+
+        plugin.enqueue?.(state, queue, makeEvent('valid'), destinations);
+        expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
+      } finally {
+        queue.stop();
+      }
+    });
+
+    it('should batch events up to maxItems and send a single /transform request with sequential orderNo', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 2,
+          flushInterval: 1000,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        sentPayloads.push(JSON.parse(options.data));
+        callback(
+          JSON.stringify({
+            transformedBatch: [
+              {
+                id: 'id1',
+                payload: [
+                  { orderNo: 1, status: '200', event: makeEvent('1') },
+                  { orderNo: 2, status: '200', event: makeEvent('2') },
+                ],
+              },
+            ],
+          }),
+          { xhr: { status: 200 } },
+        );
+      });
+
+      const sendBatchSpy = jest.spyOn(utils, 'sendTransformedEventsToDestinations');
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      expect(queue.batch.enabled).toBe(true);
+      expect(queue.batch.maxItems).toBe(2);
+      expect(queue.batch.flushInterval).toBe(1000);
+
+      queue.start();
+
+      const event1 = makeEvent('1');
+      const event2 = makeEvent('2');
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        event1,
+        [destinations[0]],
+      );
+      expect(sentPayloads).toHaveLength(0);
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        event2,
+        [destinations[0], destinations[1]],
+      );
+
+      expect(sentPayloads).toHaveLength(1);
+      expect(sentPayloads[0]).toEqual({
+        metadata: {
+          'Custom-Authorization': authToken,
+        },
+        batch: [
+          { orderNo: 1, destinationIds: ['id1'], event: event1 },
+          { orderNo: 2, destinationIds: ['id1', 'id2'], event: event2 },
+        ],
+      });
+      expect(sendBatchSpy).toHaveBeenCalledTimes(1);
+
+      queue.stop();
+    });
+
+    it('flushes by count and timer without registering page listeners in a worker', () => {
+      jest.useFakeTimers();
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: { enabled: true, maxItems: 2, flushInterval: 1000 },
+      };
+      const plugin = DeviceModeTransformation().transformEvent as ExtensionPoint;
+      const worker = Object.create(globalThis, { document: { value: undefined } });
+      const listen = jest.fn();
+      worker.addEventListener = listen;
+      const scope = jest.replaceProperty(globalThis, 'globalThis', worker);
+      defaultHttpClient.getAsyncData.mockImplementation(({ callback }) => {
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+      let queue: RetryQueue | undefined;
+      try {
+        queue = plugin.init?.(
+          state,
+          defaultPluginsManager,
+          defaultHttpClient,
+          defaultStoreManager,
+          defaultErrorHandler,
+          defaultLogger,
+        ) as RetryQueue;
+        expect(listen).not.toHaveBeenCalled();
+        queue.start();
+        plugin.enqueue?.(state, queue, makeEvent('1'), destinations);
+        plugin.enqueue?.(state, queue, makeEvent('2'), destinations);
+        expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
+        plugin.enqueue?.(state, queue, makeEvent('3'), destinations);
+        jest.advanceTimersByTime(1000);
+        expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(2);
+      } finally {
+        queue?.stop();
+        scope.restore();
+      }
+    });
+
+    it('should flush a partial batch after flushInterval using default 12 items / 1000 ms', () => {
+      jest.useFakeTimers();
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        sentPayloads.push(JSON.parse(options.data));
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      expect(queue.batch.maxItems).toBe(12);
+      expect(queue.batch.flushInterval).toBe(1000);
+
+      queue.start();
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        makeEvent('1'),
+        [destinations[0]],
+      );
+
+      expect(sentPayloads).toHaveLength(0);
+      jest.advanceTimersByTime(1000);
+      expect(sentPayloads).toHaveLength(1);
+      expect(sentPayloads[0].batch).toHaveLength(1);
+      expect(sentPayloads[0].batch[0].orderNo).toBe(1);
+
+      queue.stop();
+    });
+
+    it('should respect the destination error policy on HTTP 404 for a one-event batch', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: { enabled: true, maxItems: 1 },
+      };
+      defaultHttpClient.getAsyncData.mockImplementation(({ callback }) => {
+        callback(false, { error: 'Not Found', xhr: { status: 404 } });
+      });
+
+      const originalDestinations = state.nativeDestinations.initializedDestinations.value;
+      const plugin = DeviceModeTransformation().transformEvent as ExtensionPoint;
+      const queue = plugin.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+      const event = makeEvent('1');
+      try {
+        state.nativeDestinations.initializedDestinations.value = destinations.map(dest => ({
+          ...dest,
+          enabled: true,
+          config: {
+            blacklistedEvents: [],
+            whitelistedEvents: [],
+            eventFilteringOption: 'disable',
+            consentManagement: [],
+            connectionMode: 'device',
+          },
+        }));
+        defaultPluginsManager.invokeSingle.mockClear();
+        queue.start();
+        plugin.enqueue?.(state, queue, event, destinations);
+
+        expect(defaultPluginsManager.invokeSingle).toHaveBeenCalledTimes(1);
+        expect(defaultPluginsManager.invokeSingle).toHaveBeenCalledWith(
+          'destinationsEventsQueue.enqueueEventToDestination',
+          state,
+          event,
+          expect.objectContaining({ id: 'id2' }),
+          defaultErrorHandler,
+          defaultLogger,
+        );
+      } finally {
+        queue.stop();
+        state.nativeDestinations.initializedDestinations.value = originalDestinations;
+      }
+    });
+
+    it('should flush pending batch before enqueueing an event with a different authToken', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 5,
+          flushInterval: 1000,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        sentPayloads.push(JSON.parse(options.data));
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      queue.start();
+
+      state.session.authToken.value = 'token-A';
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        makeEvent('1'),
+        [destinations[0]],
+      );
+      expect(sentPayloads).toHaveLength(0);
+
+      // Token changes: event 1 must flush with token-A, and event 2 stays buffered with token-B
+      state.session.authToken.value = 'token-B';
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        makeEvent('2'),
+        [destinations[0]],
+      );
+
+      expect(sentPayloads).toHaveLength(1);
+      expect(sentPayloads[0].metadata['Custom-Authorization']).toBe('token-A');
+      expect(sentPayloads[0].batch.map((b: any) => b.event.messageId)).toEqual(['msg_1']);
+
+      queue.flushBatch();
+      expect(sentPayloads).toHaveLength(2);
+      expect(sentPayloads[1].metadata['Custom-Authorization']).toBe('token-B');
+      expect(sentPayloads[1].batch.map((b: any) => b.event.messageId)).toEqual(['msg_2']);
+
+      queue.stop();
+    });
+
+    it('should requeue a failed batch on retryable error and not deliver until retries complete', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 2,
+          flushInterval: 1000,
+        },
+      };
+
+      defaultHttpClient.getAsyncData.mockImplementation(({ callback }) => {
+        callback(false, { error: 'gateway error', xhr: { status: 502 } });
+      });
+
+      const sendBatchSpy = jest.spyOn(utils, 'sendTransformedEventsToDestinations');
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      queue.start();
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        makeEvent('1'),
+        [destinations[0]],
+      );
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        makeEvent('2'),
+        [destinations[0]],
+      );
+
+      expect(sendBatchSpy).not.toHaveBeenCalled();
+      const queuedItems = queue.getStorageEntry('queue') as QueueItem<QueueItemData>[];
+      expect(queuedItems).toHaveLength(1);
+      expect(queuedItems[0]?.attemptNumber).toBe(1);
+      expect(Array.isArray(queuedItems[0]?.item)).toBe(true);
+
+      queue.stop();
+    });
+
+    it('should measure batch maxSize in UTF-8 bytes rather than UTF-16 code units', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 12,
+          maxSize: 2000,
+          flushInterval: 1000,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        sentPayloads.push(JSON.parse(options.data));
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      queue.start();
+
+      // Each event has 500 multi-byte 'é' characters (~1000 UTF-8 bytes each, ~500 UTF-16 units)
+      const multiByteEvent1 = {
+        ...makeEvent('1'),
+        properties: { text: new Array(501).join('é') },
+      } as unknown as RudderEvent;
+      const multiByteEvent2 = {
+        ...makeEvent('2'),
+        properties: { text: new Array(501).join('é') },
+      } as unknown as RudderEvent;
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        multiByteEvent1,
+        [destinations[0]],
+      );
+      expect(sentPayloads).toHaveLength(0);
+
+      // Adding the 2nd event exceeds 2000 UTF-8 bytes (even though UTF-16 length is < 2000),
+      // so the 1st event flushes immediately and the 2nd stays buffered.
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        multiByteEvent2,
+        [destinations[0]],
+      );
+
+      expect(sentPayloads).toHaveLength(1);
+      expect(sentPayloads[0].batch).toHaveLength(1);
+      expect(sentPayloads[0].batch[0].event.messageId).toBe('msg_1');
+
+      queue.stop();
+    });
+
+    it('should enforce maxSize cap even when maxItems is reached on the same event', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 2,
+          maxSize: 1024 * 1024, // clamped to 512 KB by RetryQueue
+          flushInterval: 1000,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        sentPayloads.push(JSON.parse(options.data));
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      queue.start();
+
+      // Two events (~270 KB each): reaching maxItems=2 pushes combined payload > 512 KB
+      const largeEvent1 = {
+        ...makeEvent('1'),
+        properties: { blob: new Array(270001).join('a') },
+      } as unknown as RudderEvent;
+      const largeEvent2 = {
+        ...makeEvent('2'),
+        properties: { blob: new Array(270001).join('b') },
+      } as unknown as RudderEvent;
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        largeEvent1,
+        [destinations[0]],
+      );
+      expect(sentPayloads).toHaveLength(0);
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        largeEvent2,
+        [destinations[0]],
+      );
+
+      // Must dispatch only event 1 (within 512 KB) and keep event 2 buffered for the next batch
+      expect(sentPayloads).toHaveLength(1);
+      expect(sentPayloads[0].batch).toHaveLength(1);
+      expect(sentPayloads[0].batch[0].event.messageId).toBe('msg_1');
+
+      queue.flushBatch();
+      expect(sentPayloads).toHaveLength(2);
+      expect(sentPayloads[1].batch).toHaveLength(1);
+      expect(sentPayloads[1].batch[0].event.messageId).toBe('msg_2');
+
+      queue.stop();
+    });
+
+    it('should dispatch an oversized singleton event immediately without waiting for flushInterval', () => {
+      state.loadOptions.value.transformationQueueOptions = {
+        batch: {
+          enabled: true,
+          maxItems: 5,
+          maxSize: 500,
+          flushInterval: 1000,
+        },
+      };
+
+      const sentPayloads: any[] = [];
+      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+        sentPayloads.push(JSON.parse(options.data));
+        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+      });
+
+      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+        state,
+        defaultPluginsManager,
+        defaultHttpClient,
+        defaultStoreManager,
+        defaultErrorHandler,
+        defaultLogger,
+      ) as RetryQueue;
+
+      queue.start();
+
+      const oversizedEvent = {
+        ...makeEvent('1'),
+        properties: { blob: new Array(1001).join('x') },
+      } as unknown as RudderEvent;
+
+      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+        state,
+        queue,
+        oversizedEvent,
+        [destinations[0]],
+      );
+
+      expect(sentPayloads).toHaveLength(1);
+      expect(sentPayloads[0].batch).toHaveLength(1);
+      expect(sentPayloads[0].batch[0].event.messageId).toBe('msg_1');
+
+      queue.stop();
+    });
+
+    it.each([false, true])(
+      'dispatches both parts of a size split immediately (reentrant enqueue: %s)',
+      reentrant => {
+        state.loadOptions.value.transformationQueueOptions = {
+          batch: {
+            enabled: true,
+            maxItems: 5,
+            maxSize: 600,
+            flushInterval: 1000,
+          },
+        };
+
+        const sentPayloads: any[] = [];
+        let queueRef: RetryQueue | undefined;
+        let triggeredReentrant = false;
+
+        defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
+          const parsed = JSON.parse(options.data);
+          sentPayloads.push(parsed);
+          // On first batch dispatch (prefix event 1), synchronously enqueue event 3
+          if (reentrant && !triggeredReentrant && queueRef) {
+            triggeredReentrant = true;
+            (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+              state,
+              queueRef,
+              makeEvent('3'),
+              [destinations[0]],
+            );
+          }
+          callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
+        });
+
+        const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
+          state,
+          defaultPluginsManager,
+          defaultHttpClient,
+          defaultStoreManager,
+          defaultErrorHandler,
+          defaultLogger,
+        ) as RetryQueue;
+        queueRef = queue;
+
+        queue.start();
+
+        // Event 1 fits under 600 bytes; Event 2 is oversized (> 600 bytes) on its own,
+        // forcing a split that dispatches Event 1 and Event 2 immediately.
+        (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+          state,
+          queue,
+          makeEvent('1'),
+          [destinations[0]],
+        );
+        (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
+          state,
+          queue,
+          {
+            ...makeEvent('2'),
+            properties: { blob: new Array(1001).join('z') },
+          } as unknown as RudderEvent,
+          [destinations[0]],
+        );
+
+        expect(sentPayloads.map(p => p.batch[0].event.messageId)).toEqual(['msg_1', 'msg_2']);
+        // Flush any event added by the synchronous callback.
+        queue.flushBatch();
+
+        const allSentIds = sentPayloads.flatMap(p => p.batch.map((b: any) => b.event.messageId));
+        expect(allSentIds).toEqual(reentrant ? ['msg_1', 'msg_2', 'msg_3'] : ['msg_1', 'msg_2']);
+
+        queue.stop();
+      },
+    );
   });
 });

@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable no-param-reassign */
 import type { ApplicationState } from '@rudderstack/analytics-js-common/types/ApplicationState';
 import type {
   IPluginsManager,
@@ -12,13 +10,25 @@ import type { ILogger } from '@rudderstack/analytics-js-common/types/Logger';
 import type { ExtensionPlugin } from '@rudderstack/analytics-js-common/types/PluginEngine';
 import type { IHttpClient } from '@rudderstack/analytics-js-common/types/HttpClient';
 import type { IStoreManager } from '@rudderstack/analytics-js-common/types/Store';
-import { createPayload, getDestinationId, sendTransformedEventToDestinations } from './utilities';
+import {
+  createBatchPayload,
+  getDestinationId,
+  getNormalizedTransformationQueueOptions,
+  getPayloadByteSize,
+  hasValidDestinationIds,
+  sendTransformedEventsToDestinations,
+} from './utilities';
 import { getDMTDeliveryPayload } from '../utilities/eventsDelivery';
-import { DEFAULT_TRANSFORMATION_QUEUE_OPTIONS, QUEUE_NAME, REQUEST_TIMEOUT_MS } from './constants';
+import { QUEUE_NAME, REQUEST_TIMEOUT_MS } from './constants';
 import { RetryQueue } from '../utilities/retryQueue/RetryQueue';
 import type { DoneCallback, IQueue, QueueProcessCallbackInfo } from '../types/plugins';
-import type { TransformationQueueItemData } from './types';
-import { isErrRetryable, isUndefined, MEMORY_STORAGE } from '../shared-chunks/common';
+import type { TransformationQueueItemData, TransformationRetryQueueItemData } from './types';
+import {
+  isErrRetryable,
+  isUndefined,
+  MEMORY_STORAGE,
+  QueueStatuses,
+} from '../shared-chunks/common';
 
 const pluginName: PluginName = 'DeviceModeTransformation';
 
@@ -40,22 +50,32 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
       const writeKey = state.lifecycle.writeKey.value as string;
       httpClient.setAuthHeader(writeKey);
 
+      const finalQOpts = getNormalizedTransformationQueueOptions(
+        state.loadOptions.value.transformationQueueOptions,
+      );
+
       const eventsQueue = new RetryQueue(
         // adding write key to the queue name to avoid conflicts
         `${QUEUE_NAME}_${writeKey}`,
-        DEFAULT_TRANSFORMATION_QUEUE_OPTIONS,
+        finalQOpts,
         (
-          item: TransformationQueueItemData,
+          item: TransformationRetryQueueItemData,
           done: DoneCallback,
           qItemProcessInfo: QueueProcessCallbackInfo,
         ) => {
-          const payload = createPayload(item.event, item.destinationIds, item.token);
+          const entries = Array.isArray(item) ? item : [item];
+          const validItems = entries.filter(entry => hasValidDestinationIds(entry, errorHandler));
+          if (validItems.length === 0) {
+            done(null);
+            return;
+          }
+          const payload = createBatchPayload(validItems);
 
           httpClient.getAsyncData({
             url: `${state.lifecycle.activeDataplaneUrl.value}/transform`,
             options: {
               method: 'POST',
-              data: getDMTDeliveryPayload(payload) as string,
+              data: getDMTDeliveryPayload(payload, logger) as string,
               sendRawData: true,
             },
             isRawResponse: true,
@@ -63,33 +83,33 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
             callback: (result, details) => {
               const isRetryable = isErrRetryable(details?.xhr?.status ?? 0);
 
-              // If there is no error, or the error is not retryable, or the attempt number is the max retry attempts, then attempt send the event to the destinations
               if (
-                isUndefined(details?.error) ||
-                !isRetryable ||
-                qItemProcessInfo.retryAttemptNumber === qItemProcessInfo.maxRetryAttempts
+                !isUndefined(details?.error) &&
+                isRetryable &&
+                qItemProcessInfo.retryAttemptNumber !== qItemProcessInfo.maxRetryAttempts
               ) {
-                sendTransformedEventToDestinations(
-                  state,
-                  pluginsManager,
-                  item.destinationIds,
-                  result,
-                  details?.xhr?.status,
-                  item.event,
-                  errorHandler,
-                  logger,
-                );
-
-                done(null);
-              } else {
-                // Requeue the item as the error is retryable.
                 done(details);
+                return;
               }
+
+              sendTransformedEventsToDestinations(
+                state,
+                pluginsManager,
+                Array.isArray(item) ? payload.batch : payload.batch[0]!,
+                result,
+                details?.xhr?.status,
+                errorHandler,
+                logger,
+              );
+              done(null);
             },
           });
         },
         storeManager,
         MEMORY_STORAGE,
+        logger,
+        (batchItems: TransformationQueueItemData[]): number =>
+          getPayloadByteSize(getDMTDeliveryPayload(createBatchPayload(batchItems), logger) ?? ''),
       );
 
       return eventsQueue;
@@ -111,10 +131,25 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
         }
       });
 
+      const token = state.session.authToken.value;
+
+      // Flush pending batch items first if authToken changed, since Custom-Authorization is per request
+      const retryQueue = eventsQueue as RetryQueue;
+      if (retryQueue.batch?.enabled) {
+        const pendingBatch = retryQueue.getStorageEntry(QueueStatuses.BATCH_QUEUE);
+        if (
+          Array.isArray(pendingBatch) &&
+          pendingBatch.length > 0 &&
+          (pendingBatch[0]?.item as TransformationQueueItemData | undefined)?.token !== token
+        ) {
+          retryQueue.flushBatch();
+        }
+      }
+
       eventsQueue.addItem({
         event,
         destinationIds,
-        token: state.session.authToken.value,
+        token,
       } as TransformationQueueItemData);
     },
   },

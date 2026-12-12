@@ -20,6 +20,7 @@ describe('load API options', () => {
     useBeacon: false,
     beaconQueueOptions: {},
     destinationsQueueOptions: {},
+    transformationQueueOptions: {},
     queueOptions: {},
     uaChTrackLevel: 'none',
     plugins: [],
@@ -1097,6 +1098,82 @@ describe('load API options', () => {
           expected: {
             ...defaultLoadOptions,
             destinationsQueueOptions: { maxItems: 100, maxBytes: 1024 },
+          },
+        },
+      ];
+
+      it.each(testCaseData)('$name', ({ input, expected }) => {
+        expect(normalizeLoadOptions(defaultLoadOptions, input as Partial<LoadOptions>)).toEqual({
+          ...expected,
+          plugins: defaultOptionalPluginsList,
+        });
+      });
+    });
+
+    describe('transformationQueueOptions', () => {
+      const testCaseData: any[] = [
+        {
+          name: 'should ignore transformationQueueOptions if it is a number',
+          input: { transformationQueueOptions: 123 },
+          expected: defaultLoadOptions,
+        },
+        {
+          name: 'should ignore transformationQueueOptions if it is a boolean',
+          input: { transformationQueueOptions: true },
+          expected: defaultLoadOptions,
+        },
+        {
+          name: 'should ignore transformationQueueOptions if it is a string',
+          input: { transformationQueueOptions: 'Invalid' },
+          expected: defaultLoadOptions,
+        },
+        {
+          name: 'should ignore transformationQueueOptions if it is an array',
+          input: { transformationQueueOptions: ['rudderstack.com'] },
+          expected: defaultLoadOptions,
+        },
+        {
+          name: 'should ignore transformationQueueOptions if it is a function',
+          input: { transformationQueueOptions: () => {} },
+          expected: defaultLoadOptions,
+        },
+        {
+          name: 'should ignore transformationQueueOptions if it is a symbol',
+          input: { transformationQueueOptions: Symbol('rudderstack.com') },
+          expected: defaultLoadOptions,
+        },
+        {
+          name: 'should ignore transformationQueueOptions if it is null',
+          input: { transformationQueueOptions: null },
+          expected: defaultLoadOptions,
+        },
+        {
+          name: 'should ignore transformationQueueOptions if it is undefined',
+          input: { transformationQueueOptions: undefined },
+          expected: defaultLoadOptions,
+        },
+        {
+          name: 'should set transformationQueueOptions to the input value',
+          input: {
+            transformationQueueOptions: {
+              batch: {
+                enabled: true,
+                maxItems: 12,
+                flushInterval: 1000,
+              },
+              undefinedProperty: undefined,
+              nullProperty: null,
+            },
+          },
+          expected: {
+            ...defaultLoadOptions,
+            transformationQueueOptions: {
+              batch: {
+                enabled: true,
+                maxItems: 12,
+                flushInterval: 1000,
+              },
+            },
           },
         },
       ];

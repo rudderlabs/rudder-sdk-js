@@ -198,7 +198,7 @@ class RetryQueue implements IQueue<QueueItemData> {
   }
 
   flushBatchOnPageLeave() {
-    if (this.batch.enabled) {
+    if (this.batch.enabled && globalThis.document) {
       onPageLeave(this.flushBatch);
     }
   }
@@ -366,6 +366,7 @@ class RetryQueue implements IQueue<QueueItemData> {
    */
   handleNewItemForBatch(entry: QueueItem<QueueItemData>) {
     let curEntry: QueueItem<QueueItemData> | undefined;
+    let pendingPrefixEntry: QueueItem<QueueItemData> | undefined;
     let batchQueue =
       (this.getStorageEntry(QueueStatuses.BATCH_QUEUE) as Nullable<QueueItem[]>) ?? [];
 
@@ -397,6 +398,22 @@ class RetryQueue implements IQueue<QueueItemData> {
           }
         }
 
+        // If splitting retained a single item that already satisfies batch criteria on its own
+        // (for example, an oversized singleton or maxItems === 1), queue both batches in order
+        // only after BATCH_QUEUE storage is persisted and batchingInProgress is cleared.
+        if (batchQueue.length > 0 && curEntry) {
+          const retainedDispatchInfo = this.getBatchDispatchInfo(batchQueue);
+          if (retainedDispatchInfo.criteriaMet) {
+            pendingPrefixEntry = curEntry;
+            const isRetainedReclaimed = batchQueue.every(queueItem => queueItem.reclaimed);
+            const retainedItems = batchQueue.map(queueItem => queueItem.item);
+            curEntry = isRetainedReclaimed
+              ? this.genQueueItem(retainedItems, BATCH_QUEUE_ITEM_TYPE, true)
+              : this.genQueueItem(retainedItems, BATCH_QUEUE_ITEM_TYPE);
+            batchQueue = [];
+          }
+        }
+
         // re-attach the timeout handler
         this.scheduleFlushBatch();
       }
@@ -405,8 +422,11 @@ class RetryQueue implements IQueue<QueueItemData> {
       batchQueue.push(entry);
     }
 
-    // update the batch queue
+    // update the batch queue before dispatching so synchronous re-entrant enqueueing is preserved
     this.setStorageEntry(QueueStatuses.BATCH_QUEUE, batchQueue);
+    if (pendingPrefixEntry) {
+      this.pushToMainQueue(pendingPrefixEntry);
+    }
     return curEntry;
   }
 
@@ -508,10 +528,10 @@ class RetryQueue implements IQueue<QueueItemData> {
       lengthCriteriaExceeded = batchItems.length > configuredBatchMaxItems;
     }
 
-    if (lengthCriteriaMet || lengthCriteriaExceeded) {
+    if (lengthCriteriaExceeded) {
       return {
-        criteriaMet: lengthCriteriaMet,
-        criteriaExceeded: lengthCriteriaExceeded,
+        criteriaMet: false,
+        criteriaExceeded: true,
       };
     }
 
@@ -527,19 +547,40 @@ class RetryQueue implements IQueue<QueueItemData> {
       sizeCriteriaExceeded = curBatchSize > configuredBatchMaxSize;
     }
 
+    if (sizeCriteriaExceeded) {
+      // A single event that exceeds maxSize on its own cannot be split further;
+      // dispatch it immediately instead of leaving it stranded until the flush timer.
+      if (batchItems.length === 1) {
+        return {
+          criteriaMet: true,
+          criteriaExceeded: false,
+        };
+      }
+      return {
+        criteriaMet: false,
+        criteriaExceeded: true,
+      };
+    }
+
     return {
-      criteriaMet: sizeCriteriaMet,
-      criteriaExceeded: sizeCriteriaExceeded,
+      criteriaMet: lengthCriteriaMet || sizeCriteriaMet,
+      criteriaExceeded: false,
     };
   }
 
-  processHead() {
+  processHead(reclaimed?: QueueItem[], replayedBatch = false) {
     // cancel the scheduled task if it exists
     this.schedule.cancel(this.processId);
 
     // Pop the head off the queue
     let queue =
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
+    if (reclaimed) {
+      // Replay already applies maxItems in pushToMainQueue. Merge the donor's
+      // queued and in-progress work afterwards so it isn't evicted a second time.
+      // On equal timestamps, keep the donor's earlier work ahead of replayed batches.
+      queue = (replayedBatch ? reclaimed.concat(queue) : queue.concat(reclaimed)).sort(sortByTime);
+    }
     const now = this.schedule.now();
     const toRun: InProgressQueueItem[] = [];
 
@@ -717,9 +758,7 @@ class RetryQueue implements IQueue<QueueItemData> {
    * in-memory engine, and a new localStorage store would find nothing.
    */
   reclaim(other: IStore) {
-    const our = {
-      queue: (this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[],
-    };
+    const reclaimed: QueueItem[] = [];
     const their = {
       inProgress: other.get(QueueStatuses.IN_PROGRESS) ?? {},
       batchQueue: other.get(QueueStatuses.BATCH_QUEUE) ?? [],
@@ -742,7 +781,7 @@ class RetryQueue implements IQueue<QueueItemData> {
           // and the new entries will have the type field set
           const type = Array.isArray(el.item) ? BATCH_QUEUE_ITEM_TYPE : SINGLE_QUEUE_ITEM_TYPE;
 
-          our.queue.push({
+          reclaimed.push({
             item: el.item,
             attemptNumber: el.attemptNumber + incrementAttemptNumberBy,
             time: this.schedule.now(),
@@ -795,15 +834,10 @@ class RetryQueue implements IQueue<QueueItemData> {
     // if the queue is abandoned, all the in-progress are failed. retry them immediately and increment the attempt#
     addConcatQueue(their.inProgress, 1);
 
-    our.queue.sort(sortByTime);
+    this.processHead(reclaimed, this.batch.enabled && their.batchQueue.length > 0);
 
-    this.setStorageEntry(QueueStatuses.QUEUE, our.queue);
-
-    // remove all keys one by on next tick to avoid NS_ERROR_STORAGE_BUSY error
+    // Remove the donor keys on the next tick to avoid NS_ERROR_STORAGE_BUSY.
     this.clearQueueEntries(other, 1);
-
-    // process the new items we claimed
-    this.processHead();
   }
 
   clearQueueEntries(other: IStore, localStorageBackoff: number) {
