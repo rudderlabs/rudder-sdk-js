@@ -34,6 +34,9 @@ const NATIVE_DEST_EXT_POINT = 'destinationsEventsQueue.enqueueEventToDestination
 const ACTION_TO_SEND_UNTRANSFORMED_EVENT = 'Sending untransformed event';
 const ACTION_TO_DROP_EVENT = 'Dropping the event';
 
+// Browser timers use a signed 32-bit delay. Larger values can fire immediately.
+const MAX_TIMER_DELAY_MS = 2147483647;
+
 const isPositiveFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(Math.round(value)) && value > 0;
 
@@ -61,9 +64,11 @@ const getNormalizedTransformationQueueOptions = (
       Number.isInteger(batchInput.maxItems) && (batchInput.maxItems as number) > 0
         ? (batchInput.maxItems as number)
         : DEFAULT_DMT_MAX_BATCH_ITEMS,
-    flushInterval: isPositiveFiniteNumber(batchInput.flushInterval)
-      ? batchInput.flushInterval
-      : DEFAULT_DMT_BATCH_FLUSH_INTERVAL_MS,
+    flushInterval:
+      isPositiveFiniteNumber(batchInput.flushInterval) &&
+      batchInput.flushInterval <= MAX_TIMER_DELAY_MS
+        ? batchInput.flushInterval
+        : DEFAULT_DMT_BATCH_FLUSH_INTERVAL_MS,
     ...(isPositiveFiniteNumber(batchInput.maxSize) ? { maxSize: batchInput.maxSize } : {}),
   };
 

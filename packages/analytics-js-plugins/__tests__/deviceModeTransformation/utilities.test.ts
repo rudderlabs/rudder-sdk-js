@@ -1289,6 +1289,16 @@ describe('Device Mode Transformation Utilities', () => {
       });
     });
 
+    it.each([
+      [2147483647, 2147483647],
+      [2147483648, 1000],
+    ])('normalizes a flush interval of %i ms to %i ms', (flushInterval, expected) => {
+      const options = getNormalizedTransformationQueueOptions({
+        batch: { enabled: true, flushInterval },
+      });
+      expect(options.batch?.flushInterval).toBe(expected);
+    });
+
     it('should fall back to defaults for invalid numeric batch options', () => {
       expect(
         getNormalizedTransformationQueueOptions({

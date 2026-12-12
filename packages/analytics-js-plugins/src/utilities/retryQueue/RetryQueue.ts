@@ -198,7 +198,7 @@ class RetryQueue implements IQueue<QueueItemData> {
   }
 
   flushBatchOnPageLeave() {
-    if (this.batch.enabled) {
+    if (this.batch.enabled && globalThis.document) {
       onPageLeave(this.flushBatch);
     }
   }
@@ -568,13 +568,18 @@ class RetryQueue implements IQueue<QueueItemData> {
     };
   }
 
-  processHead() {
+  processHead(reclaimed?: QueueItem[], replayedBatch = false) {
     // cancel the scheduled task if it exists
     this.schedule.cancel(this.processId);
 
     // Pop the head off the queue
     let queue =
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
+    if (reclaimed) {
+      // Batch replay may already have dispatched, retried or evicted entries.
+      // Merge with the live queue and keep newly promoted batches last on ties.
+      queue = (replayedBatch ? reclaimed.concat(queue) : queue.concat(reclaimed)).sort(sortByTime);
+    }
     const now = this.schedule.now();
     const toRun: InProgressQueueItem[] = [];
 
@@ -640,6 +645,10 @@ class RetryQueue implements IQueue<QueueItemData> {
       }
     }
 
+    // Fill available processing slots before enforcing the waiting queue limit.
+    if (replayedBatch && queue.length > this.maxItems) {
+      queue = queue.slice(-this.maxItems);
+    }
     this.setStorageEntry(QueueStatuses.QUEUE, queue);
     this.setStorageEntry(QueueStatuses.IN_PROGRESS, inProgress);
 
@@ -752,9 +761,7 @@ class RetryQueue implements IQueue<QueueItemData> {
    * in-memory engine, and a new localStorage store would find nothing.
    */
   reclaim(other: IStore) {
-    const our = {
-      queue: (this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[],
-    };
+    const reclaimed: QueueItem[] = [];
     const their = {
       inProgress: other.get(QueueStatuses.IN_PROGRESS) ?? {},
       batchQueue: other.get(QueueStatuses.BATCH_QUEUE) ?? [],
@@ -777,7 +784,7 @@ class RetryQueue implements IQueue<QueueItemData> {
           // and the new entries will have the type field set
           const type = Array.isArray(el.item) ? BATCH_QUEUE_ITEM_TYPE : SINGLE_QUEUE_ITEM_TYPE;
 
-          our.queue.push({
+          reclaimed.push({
             item: el.item,
             attemptNumber: el.attemptNumber + incrementAttemptNumberBy,
             time: this.schedule.now(),
@@ -830,15 +837,10 @@ class RetryQueue implements IQueue<QueueItemData> {
     // if the queue is abandoned, all the in-progress are failed. retry them immediately and increment the attempt#
     addConcatQueue(their.inProgress, 1);
 
-    our.queue.sort(sortByTime);
+    this.processHead(reclaimed, this.batch.enabled && their.batchQueue.length > 0);
 
-    this.setStorageEntry(QueueStatuses.QUEUE, our.queue);
-
-    // remove all keys one by on next tick to avoid NS_ERROR_STORAGE_BUSY error
+    // Remove the donor keys on the next tick to avoid NS_ERROR_STORAGE_BUSY.
     this.clearQueueEntries(other, 1);
-
-    // process the new items we claimed
-    this.processHead();
   }
 
   clearQueueEntries(other: IStore, localStorageBackoff: number) {

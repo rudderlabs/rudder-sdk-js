@@ -1,4 +1,3 @@
-/* eslint-disable import/no-extraneous-dependencies */
 import { QueueStatuses } from '@rudderstack/analytics-js-common/constants/QueueStatuses';
 import { defaultStoreManager } from '@rudderstack/analytics-js-common/__mocks__/StoreManager';
 import { defaultLocalStorage } from '@rudderstack/analytics-js-common/__mocks__/Storage';
@@ -34,7 +33,7 @@ describe('Queue', () => {
       {
         timerScaleFactor: 2, // scales the timers by 2x. Not a necessity, but added this option to test the timer scaling
       },
-      jest.fn().mockImplementation((item, done, info) => done()),
+      jest.fn().mockImplementation((item, done) => done()),
       defaultStoreManager,
       undefined,
       defaultLogger,
@@ -286,9 +285,9 @@ describe('Queue', () => {
     // Fail the first time, succeed the last time
     const mockProcessItemCb = jest
       .fn()
-      .mockImplementationOnce((_, cb, info) => cb(new Error('no')))
-      .mockImplementationOnce((_, cb, info) => cb(new Error('no')))
-      .mockImplementationOnce((_, cb, info) => cb());
+      .mockImplementationOnce((_, cb) => cb(new Error('no')))
+      .mockImplementationOnce((_, cb) => cb(new Error('no')))
+      .mockImplementationOnce((_, cb) => cb());
     queue.processQueueCb = mockProcessItemCb;
 
     queue.addItem('a');
@@ -427,7 +426,7 @@ describe('Queue', () => {
   });
 
   it('should delay retries', () => {
-    const mockProcessItemCb = jest.fn((_, cb, info) => cb());
+    const mockProcessItemCb = jest.fn((_, cb) => cb());
     queue.processQueueCb = mockProcessItemCb;
     queue.start();
 
@@ -629,7 +628,7 @@ describe('Queue', () => {
   it('should respect shouldRetry', () => {
     queue.shouldRetry = (_, attemptNumber) => attemptNumber <= 2;
 
-    const mockProcessItemCb = jest.fn((_, cb, info) => cb(new Error('no')));
+    const mockProcessItemCb = jest.fn((_, cb) => cb(new Error('no')));
 
     // Fail
     queue.processQueueCb = mockProcessItemCb;
@@ -1058,6 +1057,89 @@ describe('Queue', () => {
       reclaimed: true,
       isPageAccessible: true,
       retryReason: 'client-network',
+    });
+  });
+
+  describe('batch replay during reclaim', () => {
+    const oversized = new Array(1025).join('x');
+    let donor: RetryQueue;
+    let receiver: RetryQueue;
+
+    beforeEach(() => {
+      donor = new RetryQueue('donor', { batch: { enabled: true } }, jest.fn(), defaultStoreManager);
+      receiver = new RetryQueue(
+        'receiver',
+        { maxItems: 1, batch: { enabled: true, maxItems: 2, maxSize: 500 } },
+        jest.fn(),
+        defaultStoreManager,
+        undefined,
+        undefined,
+        items => JSON.stringify(items).length,
+      );
+      receiver.start();
+    });
+
+    afterEach(() => {
+      receiver.stop();
+      donor.stop();
+    });
+
+    it.each([
+      { trigger: 'size', items: [oversized] },
+      { trigger: 'count', items: ['a', 'b'] },
+    ])('keeps a batch promoted by $trigger while the processing slot is occupied', ({ items }) => {
+      receiver.addItem(oversized);
+      receiver.addItem('old');
+      receiver.addItem('waiting');
+      items.forEach(item => donor.addItem(item));
+
+      receiver.reclaim(donor.store);
+
+      expect(receiver.processQueueCb).toHaveBeenCalledTimes(1);
+      expect(receiver.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([]);
+      expect(receiver.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: items, reclaimed: true }),
+      ]);
+
+      jest.mocked(receiver.processQueueCb).mock.calls[0]![1]();
+      receiver.processHead();
+      expect(receiver.processQueueCb).toHaveBeenCalledTimes(2);
+      expect(receiver.processQueueCb).toHaveBeenLastCalledWith(
+        items,
+        expect.any(Function),
+        expect.objectContaining({ reclaimed: true }),
+      );
+    });
+
+    it('bounds the waiting queue when a donor has both queued and buffered events', () => {
+      receiver.addItem(oversized);
+      donor.addItem('earlier');
+      donor.flushBatch();
+      donor.addItem(oversized);
+
+      receiver.reclaim(donor.store);
+
+      expect(receiver.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: [oversized], reclaimed: true }),
+      ]);
+    });
+
+    it('dispatches a promoted singleton immediately without evicting an earlier donor entry', () => {
+      donor.addItem('waiting');
+      donor.flushBatch();
+      donor.addItem(oversized);
+
+      receiver.reclaim(donor.store);
+
+      expect(receiver.processQueueCb).toHaveBeenCalledTimes(1);
+      expect(receiver.processQueueCb).toHaveBeenCalledWith(
+        [oversized],
+        expect.any(Function),
+        expect.objectContaining({ reclaimed: true }),
+      );
+      expect(receiver.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: ['waiting'], reclaimed: true }),
+      ]);
     });
   });
 
