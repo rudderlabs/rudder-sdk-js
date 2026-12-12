@@ -140,40 +140,35 @@ const handleStatus200ForDestination = (
     (e: TransformedBatch) => e.id === destinationId,
   );
 
-  const entryByOrderNo = new Map<number, BatchPayloadData>();
-  destEntries.forEach(entry => {
-    entryByOrderNo.set(entry.orderNo, entry);
+  // Keep a slot for every targeted input, including filtered results.
+  const results = new Map<number, TransformedEvent[]>();
+  destEntries.forEach(({ orderNo }) => results.set(orderNo, []));
+  const failures = new Set<number>();
+  const unmatchedSuccesses: TransformedEvent[] = [];
+  let unmatchedFailure = false;
+  let failure: TransformedPayload | undefined;
+
+  destTransformedResult?.payload.forEach(tEvent => {
+    const matched = results.get(tEvent.orderNo);
+    if (tEvent.status === '200') {
+      (matched ?? unmatchedSuccesses).push(tEvent.event);
+    } else {
+      failure ??= tEvent;
+      if (matched) {
+        failures.add(tEvent.orderNo);
+      } else {
+        unmatchedFailure = true;
+      }
+    }
   });
 
-  const resultsByOrderNo = new Map<number, TransformedEvent[]>();
-  const handledOrderNos = new Set<number>();
-  const unmatchedSuccesses: TransformedEvent[] = [];
-  let fallbackWholeBatch = false;
-
-  const pushMatchedResult = (orderNo: number, tEvent: TransformedEvent) => {
-    const existing = resultsByOrderNo.get(orderNo);
-    if (existing) {
-      existing.push(tEvent);
-    } else {
-      resultsByOrderNo.set(orderNo, [tEvent]);
-    }
-    handledOrderNos.add(orderNo);
-  };
-
-  destTransformedResult?.payload.forEach((tEvent: TransformedPayload) => {
-    if (tEvent.status === '200') {
-      if (entryByOrderNo.has(tEvent.orderNo)) {
-        pushMatchedResult(tEvent.orderNo, tEvent.event);
-      } else {
-        unmatchedSuccesses.push(tEvent.event);
-      }
-      return;
-    }
-
-    const reason = getTransformationFailureReason(tEvent.status);
-
-    if (dest.propagateEventsUntransformedOnError === true) {
-      logOncePerDestination(destinationId, loggedDestinations, () => {
+  // An unmatched success can belong to any input. Replaying all originals could duplicate it.
+  const propagate = dest.propagateEventsUntransformedOnError === true;
+  const ambiguous = unmatchedFailure && unmatchedSuccesses.length > 0;
+  if (failure) {
+    const reason = getTransformationFailureReason(failure.status);
+    logOncePerDestination(destinationId, loggedDestinations, () => {
+      if (propagate && !ambiguous) {
         logger?.warn(
           DMT_TRANSFORMATION_UNSUCCESSFUL_ERROR(
             DMT_PLUGIN,
@@ -183,53 +178,32 @@ const handleStatus200ForDestination = (
             ACTION_TO_SEND_UNTRANSFORMED_EVENT,
           ),
         );
-      });
-
-      const matchedEntry = entryByOrderNo.get(tEvent.orderNo);
-      if (matchedEntry) {
-        if (!handledOrderNos.has(matchedEntry.orderNo)) {
-          pushMatchedResult(matchedEntry.orderNo, matchedEntry.event);
-        }
       } else {
-        // Unmatched orderNo (e.g. orderNo 0 from transformBatch errors before server fix):
-        // fall back for remaining unhandled events in this batch for this destination.
-        fallbackWholeBatch = true;
-      }
-    } else {
-      logOncePerDestination(destinationId, loggedDestinations, () => {
         logger?.error(
           DMT_TRANSFORMATION_UNSUCCESSFUL_ERROR(
             DMT_PLUGIN,
             dest.displayName,
             destinationId,
             reason,
-            ACTION_TO_DROP_EVENT,
+            ambiguous
+              ? 'Dropping unmatched failures to avoid duplicate delivery'
+              : ACTION_TO_DROP_EVENT,
           ),
         );
-      });
-    }
-  });
-
-  // Assemble in input orderNo order. If unmatched 200 results (e.g. orderNo 0 from transformBatch)
-  // coexist with an unmatched error, skip whole-batch fallback so already-transformed events
-  // are not re-sent untransformed as duplicates.
-  const eventsToSend: TransformedEvent[] = [];
-  const shouldFallbackUnhandled = fallbackWholeBatch && unmatchedSuccesses.length === 0;
-
-  destEntries.forEach(entry => {
-    const matchedResults = resultsByOrderNo.get(entry.orderNo);
-    if (matchedResults) {
-      eventsToSend.push(...matchedResults);
-    } else if (shouldFallbackUnhandled) {
-      eventsToSend.push(entry.event);
-    }
-  });
-
-  if (unmatchedSuccesses.length > 0) {
-    eventsToSend.push(...unmatchedSuccesses);
+      }
+    });
   }
 
-  return eventsToSend;
+  const eventsToSend: TransformedEvent[] = [];
+  destEntries.forEach(({ orderNo, event }) => {
+    const matched = results.get(orderNo)!;
+    if (matched.length > 0) {
+      eventsToSend.push(...matched);
+    } else if (propagate && (failures.has(orderNo) || (unmatchedFailure && !ambiguous))) {
+      eventsToSend.push(event);
+    }
+  });
+  return eventsToSend.concat(unmatchedSuccesses);
 };
 
 const handleRequestFailureForDestination = (
@@ -284,82 +258,6 @@ const deliverEventsToDestination = (
   });
 };
 
-const sendTransformedBatchToDestinations = (
-  state: ApplicationState,
-  pluginsManager: IPluginsManager,
-  batchEntries: BatchPayloadData[],
-  result: any,
-  status: number | undefined,
-  errorHandler?: IErrorHandler,
-  logger?: ILogger,
-) => {
-  const validEntries: BatchPayloadData[] = [];
-  const allDestinationIds = new Set<string>();
-
-  batchEntries.forEach(entry => {
-    // Items that don't carry destination IDs don't belong to this queue
-    // and cannot be delivered to any destination
-    if (!Array.isArray(entry.destinationIds)) {
-      const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR(ACTION_TO_DROP_EVENT);
-      void errorHandler?.onError({
-        error: new Error(errMessage),
-        context: DMT_PLUGIN,
-        customMessage: errMessage,
-      });
-      return;
-    }
-
-    validEntries.push(entry);
-    entry.destinationIds.forEach(id => {
-      allDestinationIds.add(id);
-    });
-  });
-
-  if (validEntries.length === 0) {
-    return;
-  }
-
-  const destinations: Destination[] = state.nativeDestinations.initializedDestinations.value.filter(
-    d => d && allDestinationIds.has(getDestinationId(d)),
-  );
-
-  const loggedDestinations: string[] = [];
-  destinations.forEach(dest => {
-    try {
-      const destinationId = getDestinationId(dest);
-      const destEntries = validEntries.filter(entry =>
-        entry.destinationIds.includes(destinationId),
-      );
-      const eventsToSend =
-        status === 200
-          ? handleStatus200ForDestination(
-              dest,
-              destinationId,
-              destEntries,
-              result,
-              loggedDestinations,
-              logger,
-            )
-          : handleRequestFailureForDestination(
-              dest,
-              destinationId,
-              destEntries,
-              status,
-              loggedDestinations,
-              logger,
-            );
-
-      deliverEventsToDestination(state, pluginsManager, dest, eventsToSend, errorHandler, logger);
-    } catch (err) {
-      void errorHandler?.onError({
-        error: err,
-        context: DMT_PLUGIN,
-        customMessage: DMT_EXCEPTION(dest.displayName, dest.id),
-      });
-    }
-  });
-};
-
 const handleSingleEventStatus200 = (
   dest: Destination,
   destinationId: string,
@@ -410,67 +308,75 @@ const handleSingleEventStatus200 = (
   return eventsToSend;
 };
 
-const sendTransformedEventToDestinations = (
+const sendTransformedBatchToDestinations = (
   state: ApplicationState,
   pluginsManager: IPluginsManager,
-  destinationIds: string[],
+  input: BatchPayloadData[] | BatchPayloadData,
   result: any,
   status: number | undefined,
-  event: RudderEvent,
   errorHandler?: IErrorHandler,
   logger?: ILogger,
 ) => {
-  if (!Array.isArray(destinationIds)) {
+  // A one-item batch still uses the batch fallback policy, including for HTTP 404.
+  const entries = (Array.isArray(input) ? input : [input]).filter(entry => {
+    if (Array.isArray(entry.destinationIds)) {
+      return true;
+    }
     const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR(ACTION_TO_DROP_EVENT);
     void errorHandler?.onError({
       error: new Error(errMessage),
       context: DMT_PLUGIN,
       customMessage: errMessage,
     });
-    return;
-  }
+    return false;
+  });
 
-  const destinations: Destination[] = state.nativeDestinations.initializedDestinations.value.filter(
-    d => d && destinationIds.includes(getDestinationId(d)),
-  );
-
+  const destinations = state.nativeDestinations.initializedDestinations.value;
   const loggedDestinations: string[] = [];
   destinations.forEach(dest => {
-    try {
-      const destinationId = getDestinationId(dest);
-      let eventsToSend: TransformedEvent[] = [];
+    if (!dest) {
+      return;
+    }
+    const destinationId = getDestinationId(dest);
+    const destEntries = entries.filter(entry => entry.destinationIds.includes(destinationId));
+    if (destEntries.length === 0) {
+      return;
+    }
 
-      switch (status) {
-        case 200: {
-          eventsToSend = handleSingleEventStatus200(
-            dest,
-            destinationId,
-            event,
-            result,
-            loggedDestinations,
-            logger,
-          );
-          break;
-        }
-        // Transformation server access denied (legacy single-event behavior preserved)
-        case 404: {
-          logOncePerDestination(destinationId, loggedDestinations, () => {
-            logger?.warn(DMT_SERVER_ACCESS_DENIED_WARNING(DMT_PLUGIN));
-          });
-          eventsToSend = [event];
-          break;
-        }
-        default: {
-          eventsToSend = handleRequestFailureForDestination(
-            dest,
-            destinationId,
-            [{ orderNo: 1, destinationIds, event }],
-            status,
-            loggedDestinations,
-            logger,
-          );
-          break;
-        }
+    try {
+      let eventsToSend: TransformedEvent[];
+      if (status === 200) {
+        eventsToSend = Array.isArray(input)
+          ? handleStatus200ForDestination(
+              dest,
+              destinationId,
+              destEntries,
+              result,
+              loggedDestinations,
+              logger,
+            )
+          : handleSingleEventStatus200(
+              dest,
+              destinationId,
+              input.event,
+              result,
+              loggedDestinations,
+              logger,
+            );
+      } else if (status === 404 && !Array.isArray(input)) {
+        logOncePerDestination(destinationId, loggedDestinations, () => {
+          logger?.warn(DMT_SERVER_ACCESS_DENIED_WARNING(DMT_PLUGIN));
+        });
+        eventsToSend = [input.event];
+      } else {
+        eventsToSend = handleRequestFailureForDestination(
+          dest,
+          destinationId,
+          destEntries,
+          status,
+          loggedDestinations,
+          logger,
+        );
       }
 
       deliverEventsToDestination(state, pluginsManager, dest, eventsToSend, errorHandler, logger);
@@ -483,6 +389,26 @@ const sendTransformedEventToDestinations = (
     }
   });
 };
+
+const sendTransformedEventToDestinations = (
+  state: ApplicationState,
+  pluginsManager: IPluginsManager,
+  destinationIds: string[],
+  result: any,
+  status: number | undefined,
+  event: RudderEvent,
+  errorHandler?: IErrorHandler,
+  logger?: ILogger,
+) =>
+  sendTransformedBatchToDestinations(
+    state,
+    pluginsManager,
+    { orderNo: 1, destinationIds, event },
+    result,
+    status,
+    errorHandler,
+    logger,
+  );
 
 const getUtf8ByteLengthFallback = (value: string): number => {
   let bytes = 0;

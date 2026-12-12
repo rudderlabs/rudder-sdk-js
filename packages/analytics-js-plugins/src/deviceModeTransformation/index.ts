@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable no-param-reassign */
 import type { ApplicationState } from '@rudderstack/analytics-js-common/types/ApplicationState';
 import type {
   IPluginsManager,
@@ -14,7 +12,6 @@ import type { IHttpClient } from '@rudderstack/analytics-js-common/types/HttpCli
 import type { IStoreManager } from '@rudderstack/analytics-js-common/types/Store';
 import {
   createBatchPayload,
-  createPayload,
   getDestinationId,
   getNormalizedTransformationQueueOptions,
   getPayloadByteSize,
@@ -67,68 +64,24 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
           done: DoneCallback,
           qItemProcessInfo: QueueProcessCallbackInfo,
         ) => {
-          if (Array.isArray(item)) {
-            const validItems: TransformationQueueItemData[] = [];
-            item.forEach(entry => {
-              if (!Array.isArray(entry?.destinationIds)) {
-                const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR('Dropping the event');
-                void errorHandler?.onError({
-                  error: new Error(errMessage),
-                  context: DMT_PLUGIN,
-                  customMessage: errMessage,
-                });
-              } else {
-                validItems.push(entry);
-              }
-            });
-
-            if (validItems.length === 0) {
-              done(null);
-              return;
+          const entries = Array.isArray(item) ? item : [item];
+          const validItems = entries.filter(entry => {
+            if (Array.isArray(entry?.destinationIds)) {
+              return true;
             }
-
-            const payload = createBatchPayload(validItems);
-
-            httpClient.getAsyncData({
-              url: `${state.lifecycle.activeDataplaneUrl.value}/transform`,
-              options: {
-                method: 'POST',
-                data: getDMTDeliveryPayload(payload, logger) as string,
-                sendRawData: true,
-              },
-              isRawResponse: true,
-              timeout: REQUEST_TIMEOUT_MS,
-              callback: (result, details) => {
-                const isRetryable = isErrRetryable(details?.xhr?.status ?? 0);
-
-                // If there is no error, or the error is not retryable, or the attempt number is the max retry attempts, then attempt send the events to the destinations
-                if (
-                  isUndefined(details?.error) ||
-                  !isRetryable ||
-                  qItemProcessInfo.retryAttemptNumber === qItemProcessInfo.maxRetryAttempts
-                ) {
-                  sendTransformedBatchToDestinations(
-                    state,
-                    pluginsManager,
-                    payload.batch,
-                    result,
-                    details?.xhr?.status,
-                    errorHandler,
-                    logger,
-                  );
-
-                  done(null);
-                } else {
-                  // Requeue the batch as the error is retryable.
-                  done(details);
-                }
-              },
+            const errMessage = DMT_INVALID_DESTINATION_IDS_ERROR('Dropping the event');
+            void errorHandler?.onError({
+              error: new Error(errMessage),
+              context: DMT_PLUGIN,
+              customMessage: errMessage,
             });
-
+            return false;
+          });
+          if (validItems.length === 0) {
+            done(null);
             return;
           }
-
-          const payload = createPayload(item.event, item.destinationIds, item.token);
+          const payload = createBatchPayload(validItems);
 
           httpClient.getAsyncData({
             url: `${state.lifecycle.activeDataplaneUrl.value}/transform`,
@@ -142,28 +95,39 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
             callback: (result, details) => {
               const isRetryable = isErrRetryable(details?.xhr?.status ?? 0);
 
-              // If there is no error, or the error is not retryable, or the attempt number is the max retry attempts, then attempt send the event to the destinations
               if (
-                isUndefined(details?.error) ||
-                !isRetryable ||
-                qItemProcessInfo.retryAttemptNumber === qItemProcessInfo.maxRetryAttempts
+                !isUndefined(details?.error) &&
+                isRetryable &&
+                qItemProcessInfo.retryAttemptNumber !== qItemProcessInfo.maxRetryAttempts
               ) {
+                done(details);
+                return;
+              }
+
+              const status = details?.xhr?.status;
+              if (Array.isArray(item)) {
+                sendTransformedBatchToDestinations(
+                  state,
+                  pluginsManager,
+                  payload.batch,
+                  result,
+                  status,
+                  errorHandler,
+                  logger,
+                );
+              } else {
                 sendTransformedEventToDestinations(
                   state,
                   pluginsManager,
                   item.destinationIds,
                   result,
-                  details?.xhr?.status,
+                  status,
                   item.event,
                   errorHandler,
                   logger,
                 );
-
-                done(null);
-              } else {
-                // Requeue the item as the error is retryable.
-                done(details);
               }
+              done(null);
             },
           });
         },

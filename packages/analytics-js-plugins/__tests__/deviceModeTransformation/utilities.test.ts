@@ -125,15 +125,15 @@ describe('Device Mode Transformation Utilities', () => {
       expect(payload.metadata['Custom-Authorization']).toBeNull();
     });
 
-    it('should generate unique orderNo based on timestamp', () => {
+    it('should restart orderNo at 1 for each single-event request', () => {
       const destinationIds = ['dest1'];
       const token = 'test-token';
 
       const payload1 = createPayload(sampleEvent, destinationIds, token);
       const payload2 = createPayload(sampleEvent, destinationIds, token);
 
-      expect(payload1.batch[0]?.orderNo).toBeGreaterThan(0);
-      expect(payload2.batch[0]?.orderNo).toBeGreaterThanOrEqual(payload1.batch[0]?.orderNo || 0);
+      expect(payload1.batch[0]?.orderNo).toBe(1);
+      expect(payload2.batch[0]?.orderNo).toBe(1);
     });
   });
 
@@ -1792,6 +1792,10 @@ describe('Device Mode Transformation Utilities', () => {
         mockLogger,
       );
 
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.stringContaining('Dropping unmatched failures to avoid duplicate delivery'),
+      );
       expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(1);
       expect(mockPluginsManager.invokeSingle).toHaveBeenCalledWith(
         'destinationsEventsQueue.enqueueEventToDestination',
