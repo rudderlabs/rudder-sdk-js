@@ -201,7 +201,7 @@ describe('Device mode transformation plugin', () => {
 
     const mockSendTransformedEventToDestinations = jest.spyOn(
       utils,
-      'sendTransformedEventsToDestinations',
+      'sendTransformedEventToDestinations',
     );
 
     const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
@@ -255,7 +255,7 @@ describe('Device mode transformation plugin', () => {
 
     const mockSendTransformedEventToDestinations = jest.spyOn(
       utils,
-      'sendTransformedEventsToDestinations',
+      'sendTransformedEventToDestinations',
     );
 
     const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
@@ -491,7 +491,7 @@ describe('Device mode transformation plugin', () => {
 
       const mockSendTransformedEventToDestinations = jest.spyOn(
         utils,
-        'sendTransformedEventsToDestinations',
+        'sendTransformedEventToDestinations',
       );
 
       const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
@@ -859,7 +859,7 @@ describe('Device mode transformation plugin', () => {
         );
       });
 
-      const sendBatchSpy = jest.spyOn(utils, 'sendTransformedEventsToDestinations');
+      const sendBatchSpy = jest.spyOn(utils, 'sendTransformedEventToDestinations');
       const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
         state,
         defaultPluginsManager,

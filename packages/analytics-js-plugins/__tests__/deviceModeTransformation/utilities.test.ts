@@ -7,12 +7,12 @@ import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger
 import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
 import { resetState, state } from '../../__mocks__/state';
 import {
-  getNormalizedTransformationQueueOptions,
-  getPayloadByteSize,
-  createBatchPayload,
-  sendTransformedEventsToDestinations,
+  createPayload,
+  sendTransformedEventToDestinations,
   logOncePerDestination,
   getDestinationId,
+  getNormalizedTransformationQueueOptions,
+  getPayloadByteSize,
 } from '../../src/deviceModeTransformation/utilities';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 
@@ -93,12 +93,12 @@ describe('Device Mode Transformation Utilities', () => {
     jest.clearAllMocks();
   });
 
-  describe('createBatchPayload for a single event', () => {
+  describe('createPayload for a single event', () => {
     it('should create transformation request payload with correct structure', () => {
       const destinationIds = ['dest1', 'dest2'];
       const token = 'test-token';
 
-      const payload = createBatchPayload([{ event: sampleEvent, destinationIds, token }]);
+      const payload = createPayload([{ event: sampleEvent, destinationIds, token }]);
 
       expect(payload).toEqual({
         metadata: {
@@ -118,7 +118,7 @@ describe('Device Mode Transformation Utilities', () => {
       const destinationIds = ['dest1'];
       const token = null;
 
-      const payload = createBatchPayload([{ event: sampleEvent, destinationIds, token }]);
+      const payload = createPayload([{ event: sampleEvent, destinationIds, token }]);
 
       expect(payload.metadata['Custom-Authorization']).toBeNull();
     });
@@ -127,15 +127,15 @@ describe('Device Mode Transformation Utilities', () => {
       const destinationIds = ['dest1'];
       const token = 'test-token';
 
-      const payload1 = createBatchPayload([{ event: sampleEvent, destinationIds, token }]);
-      const payload2 = createBatchPayload([{ event: sampleEvent, destinationIds, token }]);
+      const payload1 = createPayload([{ event: sampleEvent, destinationIds, token }]);
+      const payload2 = createPayload([{ event: sampleEvent, destinationIds, token }]);
 
       expect(payload1.batch[0]?.orderNo).toBe(1);
       expect(payload2.batch[0]?.orderNo).toBe(1);
     });
   });
 
-  describe('sendTransformedEventsToDestinations for single events', () => {
+  describe('sendTransformedEventToDestinations for single events', () => {
     beforeEach(() => {
       mockPluginsManager.invokeSingle = jest.fn();
     });
@@ -158,7 +158,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = JSON.stringify(transformationResponse);
       const status = 200;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -196,7 +196,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = JSON.stringify(transformationResponse);
       const status = 200;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -237,7 +237,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = JSON.stringify(transformationResponse);
       const status = 200;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -258,7 +258,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = 'Not Found';
       const status = 404;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -286,7 +286,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = 'Internal Server Error';
       const status = 500;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -314,7 +314,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = 'Internal Server Error';
       const status = 500;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -333,7 +333,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = 'invalid json';
       const status = 200;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -377,7 +377,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = JSON.stringify(transformationResponse);
       const status = 200;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -408,7 +408,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = JSON.stringify(transformationResponse);
       const status = 200;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -439,7 +439,7 @@ describe('Device Mode Transformation Utilities', () => {
       const result = JSON.stringify(transformationResponse);
       const status = 200;
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds, event: sampleEvent },
@@ -463,7 +463,7 @@ describe('Device Mode Transformation Utilities', () => {
       const status = 200;
 
       expect(() => {
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds: foreignQueueItem.destinationIds, event: sampleEvent },
@@ -500,7 +500,7 @@ describe('Device Mode Transformation Utilities', () => {
       const status = 200;
 
       expect(() => {
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds: foreignQueueItem.destinationIds, event: sampleEvent },
@@ -600,7 +600,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = JSON.stringify(transformationResponse);
         const status = 200;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -641,7 +641,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = JSON.stringify(transformationResponse);
         const status = 200;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -686,7 +686,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = JSON.stringify(transformationResponse);
         const status = 200;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -735,7 +735,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = JSON.stringify(transformationResponse);
         const status = 200;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -761,7 +761,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = 'Internal Server Error';
         const status = 500;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -818,7 +818,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = JSON.stringify(transformationResponse);
         const status = 200;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -915,7 +915,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = JSON.stringify(transformationResponse);
         const status = 200;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -940,7 +940,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = 'Not Found';
         const status = 404;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -965,7 +965,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = 'Internal Server Error';
         const status = 500;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -1012,7 +1012,7 @@ describe('Device Mode Transformation Utilities', () => {
         const result = JSON.stringify(transformationResponse);
         const status = 200;
 
-        sendTransformedEventsToDestinations(
+        sendTransformedEventToDestinations(
           mockState,
           mockPluginsManager,
           { orderNo: 1, destinationIds, event: sampleEvent },
@@ -1342,10 +1342,10 @@ describe('Device Mode Transformation Utilities', () => {
     });
   });
 
-  describe('createBatchPayload', () => {
+  describe('createPayload', () => {
     it('should assign sequential 1-based orderNo values and preserve per-event destinations', () => {
       const event2 = { ...sampleEvent, messageId: 'message456', event: 'Event 2' };
-      const payload = createBatchPayload([
+      const payload = createPayload([
         { event: sampleEvent, destinationIds: ['dest1', 'dest2'], token: 'tok1' },
         { event: event2, destinationIds: ['dest2'], token: 'tok1' },
       ]);
@@ -1362,7 +1362,7 @@ describe('Device Mode Transformation Utilities', () => {
     });
 
     it('should handle an empty items list with null token', () => {
-      expect(createBatchPayload([])).toEqual({
+      expect(createPayload([])).toEqual({
         metadata: {
           'Custom-Authorization': null,
         },
@@ -1371,7 +1371,7 @@ describe('Device Mode Transformation Utilities', () => {
     });
   });
 
-  describe('sendTransformedEventsToDestinations for batches', () => {
+  describe('sendTransformedEventToDestinations for batches', () => {
     const event1 = { ...sampleEvent, messageId: 'msg-1', event: 'Event 1' };
     const event2 = { ...sampleEvent, messageId: 'msg-2', event: 'Event 2' };
     const event3 = { ...sampleEvent, messageId: 'msg-3', event: 'Event 3' };
@@ -1390,7 +1390,7 @@ describe('Device Mode Transformation Utilities', () => {
         ],
       });
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         [{ orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 }],
@@ -1434,7 +1434,7 @@ describe('Device Mode Transformation Utilities', () => {
         ],
       };
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         batchEntries,
@@ -1502,7 +1502,7 @@ describe('Device Mode Transformation Utilities', () => {
         ],
       };
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         batchEntries,
@@ -1584,7 +1584,7 @@ describe('Device Mode Transformation Utilities', () => {
         ],
       };
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         batchEntries,
@@ -1634,7 +1634,7 @@ describe('Device Mode Transformation Utilities', () => {
         ],
       };
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         batchEntries,
@@ -1654,7 +1654,7 @@ describe('Device Mode Transformation Utilities', () => {
       ];
 
       // HTTP 400 (malformed event fails entire request)
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         batchEntries,
@@ -1688,7 +1688,7 @@ describe('Device Mode Transformation Utilities', () => {
       jest.clearAllMocks();
 
       // HTTP 404 in batch mode respects propagateEventsUntransformedOnError (dest1 drops; dest2 propagates)
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         batchEntries,
@@ -1727,7 +1727,7 @@ describe('Device Mode Transformation Utilities', () => {
         { orderNo: 1, status: '400', event: null },
       ];
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         [{ orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 }],
@@ -1794,7 +1794,7 @@ describe('Device Mode Transformation Utilities', () => {
         ],
       };
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         batchEntries,
@@ -1852,7 +1852,7 @@ describe('Device Mode Transformation Utilities', () => {
         ],
       };
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         batchEntries,
@@ -1915,7 +1915,7 @@ describe('Device Mode Transformation Utilities', () => {
         ],
       };
 
-      sendTransformedEventsToDestinations(
+      sendTransformedEventToDestinations(
         mockState,
         mockPluginsManager,
         { orderNo: 1, destinationIds: ['dest1'], event: sampleEvent },

@@ -11,12 +11,12 @@ import type { ExtensionPlugin } from '@rudderstack/analytics-js-common/types/Plu
 import type { IHttpClient } from '@rudderstack/analytics-js-common/types/HttpClient';
 import type { IStoreManager } from '@rudderstack/analytics-js-common/types/Store';
 import {
-  createBatchPayload,
+  createPayload,
   getDestinationId,
+  sendTransformedEventToDestinations,
   getNormalizedTransformationQueueOptions,
   getPayloadByteSize,
   hasValidDestinationIds,
-  sendTransformedEventsToDestinations,
 } from './utilities';
 import { getDMTDeliveryPayload } from '../utilities/eventsDelivery';
 import { QUEUE_NAME, REQUEST_TIMEOUT_MS } from './constants';
@@ -69,7 +69,7 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
             done(null);
             return;
           }
-          const payload = createBatchPayload(validItems);
+          const payload = createPayload(validItems);
 
           httpClient.getAsyncData({
             url: `${state.lifecycle.activeDataplaneUrl.value}/transform`,
@@ -83,25 +83,27 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
             callback: (result, details) => {
               const isRetryable = isErrRetryable(details?.xhr?.status ?? 0);
 
+              // If there is no error, or the error is not retryable, or the attempt number is the max retry attempts, then attempt send the event to the destinations
               if (
-                !isUndefined(details?.error) &&
-                isRetryable &&
-                qItemProcessInfo.retryAttemptNumber !== qItemProcessInfo.maxRetryAttempts
+                isUndefined(details?.error) ||
+                !isRetryable ||
+                qItemProcessInfo.retryAttemptNumber === qItemProcessInfo.maxRetryAttempts
               ) {
-                done(details);
-                return;
-              }
+                sendTransformedEventToDestinations(
+                  state,
+                  pluginsManager,
+                  Array.isArray(item) ? payload.batch : payload.batch[0]!,
+                  result,
+                  details?.xhr?.status,
+                  errorHandler,
+                  logger,
+                );
 
-              sendTransformedEventsToDestinations(
-                state,
-                pluginsManager,
-                Array.isArray(item) ? payload.batch : payload.batch[0]!,
-                result,
-                details?.xhr?.status,
-                errorHandler,
-                logger,
-              );
-              done(null);
+                done(null);
+              } else {
+                // Requeue the item as the error is retryable.
+                done(details);
+              }
             },
           });
         },
@@ -109,7 +111,7 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
         MEMORY_STORAGE,
         logger,
         (batchItems: TransformationQueueItemData[]): number =>
-          getPayloadByteSize(getDMTDeliveryPayload(createBatchPayload(batchItems), logger) ?? ''),
+          getPayloadByteSize(getDMTDeliveryPayload(createPayload(batchItems), logger) ?? ''),
       );
 
       return eventsQueue;
