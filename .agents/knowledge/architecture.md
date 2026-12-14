@@ -29,3 +29,7 @@
 ## SDK-7262 — Rollback Dist-Tag Smoke-Test Path
 
 - `.github/workflows/rollback.yml` uses a `smoke_test` workflow-dispatch input on `main` to test dist-tag OIDC independently of CDN rollback; normal dispatch from a safe `v*` tag still runs CDN rollback. Keeping both paths in the same workflow avoids separate npm trusted-publisher registrations, and smoke tests do not touch the CDN. Both paths retain actor and rerun authorization checks.
+
+## SDK-7263 — Release Egress Job Scope
+
+- Direct GitHub-hosted release jobs are `deploy-npm.yml`'s `determine-affected` and `deploy`, `publish-new-release.yml`'s `release`, and `rollback.yml`'s `retag-npm`; ARC release helpers and CDN jobs need separate infrastructure enforcement. `check_pr_title.yml` and `verify-sample-apps.yml` are PR-only validation workflows, not release jobs, so their egress policies should be evaluated separately.
