@@ -185,7 +185,11 @@ const handleStatus200ForDestination = (
     const matched = results.get(orderNo)!;
     if (matched.length > 0) {
       eventsToSend.push(...matched);
-    } else if (propagate && (failures.has(orderNo) || (unmatchedFailure && !ambiguous))) {
+    }
+    if (
+      propagate &&
+      (failures.has(orderNo) || (matched.length === 0 && unmatchedFailure && !ambiguous))
+    ) {
       eventsToSend.push(event);
     }
   });
