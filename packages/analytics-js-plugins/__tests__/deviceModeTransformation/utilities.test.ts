@@ -1719,6 +1719,59 @@ describe('Device Mode Transformation Utilities', () => {
       );
     });
 
+    it('delivers the original once alongside the successful output when fan-out partially fails', () => {
+      const transformed = { ...event1, transformed: true };
+      const payload = [
+        { orderNo: 1, status: '400', event: null },
+        { orderNo: 1, status: '200', event: transformed },
+        { orderNo: 1, status: '400', event: null },
+      ];
+
+      sendTransformedEventsToDestinations(
+        mockState,
+        mockPluginsManager,
+        [{ orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 }],
+        JSON.stringify({
+          transformedBatch: [
+            { id: 'dest1', payload },
+            { id: 'dest2', payload },
+          ],
+        }),
+        200,
+        mockErrorHandler,
+        mockLogger,
+      );
+
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(3);
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        1,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        transformed,
+        mockDestinations[0],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        2,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        transformed,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        3,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event1,
+        mockDestinations[1],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+
     it('should preserve input orderNo order when mixing transformed results and fallbacks', () => {
       const tEvent1 = { ...event1, transformed: true };
       const tEvent3 = { ...event3, transformed: true };
