@@ -8,10 +8,10 @@
     "gatsby"
   ],
   "scripts": {
-    "develop": "gatsby develop",
-    "start": "gatsby develop",
-    "build": "gatsby build",
-    "serve": "gatsby serve",
+    "develop": "patch-package --error-on-fail && gatsby develop",
+    "start": "patch-package --error-on-fail && gatsby develop",
+    "build": "patch-package --error-on-fail && gatsby build",
+    "serve": "patch-package --error-on-fail && gatsby serve",
     "clean": "rm -rf node_modules public .cache",
     "setup": "npm install",
     "setup:ci": "npm ci",
@@ -31,9 +31,11 @@
     "@types/node": "26.6.5",
     "@types/react": "18.3.31",
     "@types/react-dom": "18.3.7",
+    "patch-package": "8.0.1",
     "typescript": "7.0.2"
   },
   "overrides": {
+    "glob@7": "14.0.6",
     "cookie": "0.7.0",
     "path-to-regexp": "0.1.13",
     "axios": {
