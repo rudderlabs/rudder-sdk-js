@@ -106,3 +106,73 @@ index 600359d..1ff4b82 100644
          this.writeToStream(output);
          if (grouped) {
              // GitHub only recognizes ::endgroup:: as a workflow command when it
+diff --git a/node_modules/nx/dist/src/utils/find-matching-projects.js b/node_modules/nx/dist/src/utils/find-matching-projects.js
+--- a/node_modules/nx/dist/src/utils/find-matching-projects.js
++++ b/node_modules/nx/dist/src/utils/find-matching-projects.js
+@@ -194,26 +194,20 @@
+ exports.getMatchingStringsWithCache = (() => {
+     // Map< Pattern, Map< Item, Result >>
+     const minimatchCache = new Map();
+-    const regexCache = new Map();
++    const matcherCache = new Map();
+     return (pattern, items) => {
+         if (!minimatchCache.has(pattern)) {
+             minimatchCache.set(pattern, new Map());
+         }
+         const patternCache = minimatchCache.get(pattern);
+-        if (!regexCache.has(pattern)) {
+-            const regex = minimatch_1.minimatch.makeRe(pattern, { dot: true });
+-            if (regex) {
+-                regexCache.set(pattern, regex);
+-            }
+-            else {
+-                throw new Error('Invalid glob pattern ' + pattern);
+-            }
+-        }
+-        const matcher = regexCache.get(pattern);
++        if (!matcherCache.has(pattern)) {
++            matcherCache.set(pattern, new minimatch_1.Minimatch(pattern, { dot: true }));
++        }
++        const matcher = matcherCache.get(pattern);
+         return items.filter((item) => {
+             let entry = patternCache.get(item);
+             if (entry === undefined || entry === null) {
+-                entry = item === pattern ? true : matcher.test(item);
++                entry = item === pattern ? true : matcher.match(item);
+                 patternCache.set(item, entry);
+             }
+             return entry;
+diff --git a/node_modules/nx/dist/src/command-line/release/utils/repository-git-tags.js b/node_modules/nx/dist/src/command-line/release/utils/repository-git-tags.js
+--- a/node_modules/nx/dist/src/command-line/release/utils/repository-git-tags.js
++++ b/node_modules/nx/dist/src/command-line/release/utils/repository-git-tags.js
+@@ -110,11 +110,7 @@
+             // Check if any glob pattern matches next
+             if (!alwaysCheckAllBranches) {
+                 alwaysCheckAllBranches = checkAllBranchesWhen.some((pattern) => {
+-                    const r = minimatch_1.minimatch.makeRe(pattern, { dot: true });
+-                    if (!r) {
+-                        return false;
+-                    }
+-                    return r.test(currentBranch);
++                    return (0, minimatch_1.minimatch)(currentBranch, pattern, { dot: true });
+                 });
+             }
+         }
+diff --git a/node_modules/nx/dist/src/generators/utils/glob.js b/node_modules/nx/dist/src/generators/utils/glob.js
+--- a/node_modules/nx/dist/src/generators/utils/glob.js
++++ b/node_modules/nx/dist/src/generators/utils/glob.js
+@@ -33,12 +33,9 @@
+ function combineGlobResultsWithTree(tree, patterns, results) {
+     const matches = new Set(results);
+     const combinedGlob = (0, globs_1.combineGlobPatterns)(patterns);
+-    const matcher = minimatch_1.minimatch.makeRe(combinedGlob);
+-    if (!matcher) {
+-        throw new Error('Invalid glob pattern: ' + combinedGlob);
+-    }
++    const matcher = new minimatch_1.Minimatch(combinedGlob);
+     for (const change of tree.listChanges()) {
+-        if (change.type !== 'UPDATE' && matcher.test(change.path)) {
++        if (change.type !== 'UPDATE' && matcher.match(change.path)) {
+             if (change.type === 'CREATE') {
+                 matches.add(change.path);
+             }
