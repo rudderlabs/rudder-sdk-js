@@ -704,8 +704,8 @@ describe('Device mode transformation plugin', () => {
         originalTimestamp: '2026-12-10T00:00:00Z',
       }) as unknown as RudderEvent;
 
-    const startQueue = () => {
-      const queue = plugin.init?.(
+    const initQueue = () =>
+      plugin.init?.(
         state,
         defaultPluginsManager,
         defaultHttpClient,
@@ -713,6 +713,9 @@ describe('Device mode transformation plugin', () => {
         defaultErrorHandler,
         defaultLogger,
       ) as RetryQueue;
+
+    const startQueue = () => {
+      const queue = initQueue();
       jest.spyOn(queue.schedule, 'now').mockImplementation(Date.now);
       queue.start();
       return queue;
@@ -799,15 +802,7 @@ describe('Device mode transformation plugin', () => {
       state.loadOptions.value.transformationQueueOptions = {
         batch: { enabled: true, maxItems: 1 },
       };
-      const plugin = DeviceModeTransformation().transformEvent as ExtensionPoint;
-      const queue = plugin.init?.(
-        state,
-        defaultPluginsManager,
-        defaultHttpClient,
-        defaultStoreManager,
-        defaultErrorHandler,
-        defaultLogger,
-      ) as RetryQueue;
+      const queue = initQueue();
       defaultHttpClient.getAsyncData.mockImplementation(({ callback }) => {
         callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
       });
@@ -860,14 +855,7 @@ describe('Device mode transformation plugin', () => {
       });
 
       const sendBatchSpy = jest.spyOn(utils, 'sendTransformedEventToDestinations');
-      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
-        state,
-        defaultPluginsManager,
-        defaultHttpClient,
-        defaultStoreManager,
-        defaultErrorHandler,
-        defaultLogger,
-      ) as RetryQueue;
+      const queue = initQueue();
 
       expect(queue.batch.enabled).toBe(true);
       expect(queue.batch.maxItems).toBe(2);
@@ -922,14 +910,7 @@ describe('Device mode transformation plugin', () => {
         callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
       });
 
-      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
-        state,
-        defaultPluginsManager,
-        defaultHttpClient,
-        defaultStoreManager,
-        defaultErrorHandler,
-        defaultLogger,
-      ) as RetryQueue;
+      const queue = initQueue();
 
       expect(queue.batch.maxItems).toBe(12);
       expect(queue.batch.flushInterval).toBe(1000);
@@ -995,14 +976,7 @@ describe('Device mode transformation plugin', () => {
         callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
       });
 
-      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
-        state,
-        defaultPluginsManager,
-        defaultHttpClient,
-        defaultStoreManager,
-        defaultErrorHandler,
-        defaultLogger,
-      ) as RetryQueue;
+      const queue = initQueue();
 
       queue.start();
 
@@ -1103,14 +1077,7 @@ describe('Device mode transformation plugin', () => {
         callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
       });
 
-      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
-        state,
-        defaultPluginsManager,
-        defaultHttpClient,
-        defaultStoreManager,
-        defaultErrorHandler,
-        defaultLogger,
-      ) as RetryQueue;
+      const queue = initQueue();
 
       queue.start();
 

@@ -1371,6 +1371,21 @@ describe('Device Mode Transformation Utilities', () => {
     });
   });
 
+  const expectDeliveries = (deliveries: [event: RudderEvent, destinationIndex: number][]) => {
+    expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(deliveries.length);
+    deliveries.forEach(([event, destinationIndex], callIndex) => {
+      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
+        callIndex + 1,
+        'destinationsEventsQueue.enqueueEventToDestination',
+        mockState,
+        event,
+        mockDestinations[destinationIndex],
+        mockErrorHandler,
+        mockLogger,
+      );
+    });
+  };
+
   describe('sendTransformedEventToDestinations for batches', () => {
     const event1 = { ...sampleEvent, messageId: 'msg-1', event: 'Event 1' };
     const event2 = { ...sampleEvent, messageId: 'msg-2', event: 'Event 2' };
@@ -1513,52 +1528,13 @@ describe('Device Mode Transformation Utilities', () => {
       );
 
       // dest1 gets tEvent1 and tEvent3 (event2 dropped); dest2 gets tEvent1, original event2, and tEvent3
-      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(5);
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        1,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        tEvent1,
-        mockDestinations[0],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        2,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        tEvent3,
-        mockDestinations[0],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        3,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        tEvent1,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        4,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        event2,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        5,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        tEvent3,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
+      expectDeliveries([
+        [tEvent1, 0],
+        [tEvent3, 0],
+        [tEvent1, 1],
+        [event2, 1],
+        [tEvent3, 1],
+      ]);
     });
 
     it('should fall back for the whole batch per destination when transformBatch error returns unmatched orderNo 0', () => {
@@ -1594,25 +1570,10 @@ describe('Device Mode Transformation Utilities', () => {
         mockLogger,
       );
 
-      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        1,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        event1,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        2,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        event2,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
+      expectDeliveries([
+        [event1, 1],
+        [event2, 1],
+      ]);
     });
 
     it('should deliver all transformed events when transformBatch succeeds with orderNo 0', () => {
@@ -1647,77 +1608,34 @@ describe('Device Mode Transformation Utilities', () => {
       expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
     });
 
-    it('should apply whole-batch fallback only for targeted events on HTTP 400 and HTTP 404', () => {
-      const batchEntries = [
-        { orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 },
-        { orderNo: 2, destinationIds: ['dest2'], event: event2 },
-      ];
+    it.each([
+      { status: 400, result: 'Bad Request' },
+      { status: 404, result: 'Not Found' },
+    ])(
+      'should apply whole-batch fallback only for targeted events on HTTP $status',
+      ({ status, result }) => {
+        const batchEntries = [
+          { orderNo: 1, destinationIds: ['dest1', 'dest2'], event: event1 },
+          { orderNo: 2, destinationIds: ['dest2'], event: event2 },
+        ];
 
-      // HTTP 400 (malformed event fails entire request)
-      sendTransformedEventToDestinations(
-        mockState,
-        mockPluginsManager,
-        batchEntries,
-        'Bad Request',
-        400,
-        mockErrorHandler,
-        mockLogger,
-      );
+        sendTransformedEventToDestinations(
+          mockState,
+          mockPluginsManager,
+          batchEntries,
+          result,
+          status,
+          mockErrorHandler,
+          mockLogger,
+        );
 
-      // dest1 drops; dest2 propagates event1 and event2
-      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        1,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        event1,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        2,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        event2,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-
-      jest.clearAllMocks();
-
-      // HTTP 404 in batch mode respects propagateEventsUntransformedOnError (dest1 drops; dest2 propagates)
-      sendTransformedEventToDestinations(
-        mockState,
-        mockPluginsManager,
-        batchEntries,
-        'Not Found',
-        404,
-        mockErrorHandler,
-        mockLogger,
-      );
-
-      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        1,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        event1,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        2,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        event2,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-    });
+        // dest1 drops; dest2 propagates event1 and event2
+        expectDeliveries([
+          [event1, 1],
+          [event2, 1],
+        ]);
+      },
+    );
 
     it('delivers the original once alongside the successful output when fan-out partially fails', () => {
       const transformed = { ...event1, transformed: true };
@@ -1742,34 +1660,11 @@ describe('Device Mode Transformation Utilities', () => {
         mockLogger,
       );
 
-      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(3);
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        1,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        transformed,
-        mockDestinations[0],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        2,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        transformed,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        3,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        event1,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
+      expectDeliveries([
+        [transformed, 0],
+        [transformed, 1],
+        [event1, 1],
+      ]);
     });
 
     it('should preserve input orderNo order when mixing transformed results and fallbacks', () => {
@@ -1804,34 +1699,11 @@ describe('Device Mode Transformation Utilities', () => {
         mockLogger,
       );
 
-      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(3);
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        1,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        tEvent1,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        2,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        event2,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        3,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        tEvent3,
-        mockDestinations[1],
-        mockErrorHandler,
-        mockLogger,
-      );
+      expectDeliveries([
+        [tEvent1, 1],
+        [event2, 1],
+        [tEvent3, 1],
+      ]);
     });
 
     it('should not re-send untransformed originals when unmatched orderNo 0 successes coexist with an unmatched error', () => {
@@ -1925,25 +1797,10 @@ describe('Device Mode Transformation Utilities', () => {
         mockLogger,
       );
 
-      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledTimes(2);
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        1,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        firstTransformed,
-        mockDestinations[0],
-        mockErrorHandler,
-        mockLogger,
-      );
-      expect(mockPluginsManager.invokeSingle).toHaveBeenNthCalledWith(
-        2,
-        'destinationsEventsQueue.enqueueEventToDestination',
-        mockState,
-        secondTransformed,
-        mockDestinations[0],
-        mockErrorHandler,
-        mockLogger,
-      );
+      expectDeliveries([
+        [firstTransformed, 0],
+        [secondTransformed, 0],
+      ]);
     });
   });
 });

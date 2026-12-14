@@ -1111,76 +1111,37 @@ describe('load API options', () => {
     });
 
     describe('transformationQueueOptions', () => {
-      const testCaseData: any[] = [
-        {
-          name: 'should ignore transformationQueueOptions if it is a number',
-          input: { transformationQueueOptions: 123 },
-          expected: defaultLoadOptions,
-        },
-        {
-          name: 'should ignore transformationQueueOptions if it is a boolean',
-          input: { transformationQueueOptions: true },
-          expected: defaultLoadOptions,
-        },
-        {
-          name: 'should ignore transformationQueueOptions if it is a string',
-          input: { transformationQueueOptions: 'Invalid' },
-          expected: defaultLoadOptions,
-        },
-        {
-          name: 'should ignore transformationQueueOptions if it is an array',
-          input: { transformationQueueOptions: ['rudderstack.com'] },
-          expected: defaultLoadOptions,
-        },
-        {
-          name: 'should ignore transformationQueueOptions if it is a function',
-          input: { transformationQueueOptions: () => {} },
-          expected: defaultLoadOptions,
-        },
-        {
-          name: 'should ignore transformationQueueOptions if it is a symbol',
-          input: { transformationQueueOptions: Symbol('rudderstack.com') },
-          expected: defaultLoadOptions,
-        },
-        {
-          name: 'should ignore transformationQueueOptions if it is null',
-          input: { transformationQueueOptions: null },
-          expected: defaultLoadOptions,
-        },
-        {
-          name: 'should ignore transformationQueueOptions if it is undefined',
-          input: { transformationQueueOptions: undefined },
-          expected: defaultLoadOptions,
-        },
-        {
-          name: 'should set transformationQueueOptions to the input value',
-          input: {
-            transformationQueueOptions: {
-              batch: {
-                enabled: true,
-                maxItems: 12,
-                flushInterval: 1000,
-              },
-              undefinedProperty: undefined,
-              nullProperty: null,
-            },
-          },
-          expected: {
-            ...defaultLoadOptions,
-            transformationQueueOptions: {
-              batch: {
-                enabled: true,
-                maxItems: 12,
-                flushInterval: 1000,
-              },
-            },
-          },
-        },
-      ];
+      it.each([
+        ['number', 123],
+        ['boolean', true],
+        ['string', 'Invalid'],
+        ['array', ['rudderstack.com']],
+        ['function', () => {}],
+        ['symbol', Symbol('rudderstack.com')],
+        ['null', null],
+        ['undefined', undefined],
+      ])('should ignore transformationQueueOptions of type %s', (_type, value) => {
+        expect(
+          normalizeLoadOptions(defaultLoadOptions, {
+            transformationQueueOptions: value,
+          } as Partial<LoadOptions>),
+        ).toEqual({ ...defaultLoadOptions, plugins: defaultOptionalPluginsList });
+      });
 
-      it.each(testCaseData)('$name', ({ input, expected }) => {
-        expect(normalizeLoadOptions(defaultLoadOptions, input as Partial<LoadOptions>)).toEqual({
-          ...expected,
+      it('should set transformationQueueOptions to the input value', () => {
+        const input = {
+          transformationQueueOptions: {
+            batch: { enabled: true, maxItems: 12, flushInterval: 1000 },
+            undefinedProperty: undefined,
+            nullProperty: null,
+          },
+        };
+
+        expect(normalizeLoadOptions(defaultLoadOptions, input)).toEqual({
+          ...defaultLoadOptions,
+          transformationQueueOptions: {
+            batch: { enabled: true, maxItems: 12, flushInterval: 1000 },
+          },
           plugins: defaultOptionalPluginsList,
         });
       });
