@@ -376,7 +376,7 @@ class RetryQueue implements IQueue<QueueItemData> {
    * @returns Batch entries, one for each group of items. Empty if the batch criteria is not met
    */
   handleNewItemForBatch(entry: QueueItem<QueueItemData>) {
-    let curEntries: QueueItem<QueueItemData>[] = [];
+    const curEntries: QueueItem<QueueItemData>[] = [];
     let batchQueue =
       (this.getStorageEntry(QueueStatuses.BATCH_QUEUE) as Nullable<QueueItem[]>) ?? [];
 
@@ -388,19 +388,21 @@ class RetryQueue implements IQueue<QueueItemData> {
       const batchDispatchInfo = this.getBatchDispatchInfo(batchQueue);
       // if batch criteria is met, queue the batch events to the main queue and clear batch queue
       if (batchDispatchInfo.criteriaMet || batchDispatchInfo.criteriaExceeded) {
-        let batchEntries;
+        const batches: QueueItem[][] = [];
         if (batchDispatchInfo.criteriaExceeded) {
-          batchEntries = batchQueue.slice(0, batchQueue.length - 1);
+          batches.push(batchQueue.slice(0, batchQueue.length - 1));
           batchQueue = [entry];
-        } else {
-          batchEntries = batchQueue;
+        }
+
+        // After a split, the last item waits for more items unless it's over the size limit on its own
+        if (batchDispatchInfo.criteriaMet || this.getBatchDispatchInfo(batchQueue).criteriaMet) {
+          batches.push(batchQueue);
           batchQueue = [];
         }
 
-        // Don't make any batch request if there are no items
-        if (batchEntries.length > 0) {
-          curEntries = this.genBatchEntries(batchEntries);
-        }
+        batches.forEach(batchItems => {
+          curEntries.push(...this.genBatchEntries(batchItems));
+        });
 
         // re-attach the timeout handler
         this.scheduleFlushBatch();
@@ -567,10 +569,10 @@ class RetryQueue implements IQueue<QueueItemData> {
       lengthCriteriaExceeded = batchItems.length > configuredBatchMaxItems;
     }
 
-    if (lengthCriteriaMet || lengthCriteriaExceeded) {
+    if (lengthCriteriaExceeded) {
       return {
-        criteriaMet: lengthCriteriaMet,
-        criteriaExceeded: lengthCriteriaExceeded,
+        criteriaMet: false,
+        criteriaExceeded: true,
       };
     }
 
@@ -586,9 +588,24 @@ class RetryQueue implements IQueue<QueueItemData> {
       sizeCriteriaExceeded = curBatchSize > configuredBatchMaxSize;
     }
 
+    if (sizeCriteriaExceeded) {
+      // A single event that exceeds maxSize on its own cannot be split further;
+      // dispatch it immediately instead of leaving it stranded until the flush timer.
+      if (batchItems.length === 1) {
+        return {
+          criteriaMet: true,
+          criteriaExceeded: false,
+        };
+      }
+      return {
+        criteriaMet: false,
+        criteriaExceeded: true,
+      };
+    }
+
     return {
-      criteriaMet: sizeCriteriaMet,
-      criteriaExceeded: sizeCriteriaExceeded,
+      criteriaMet: lengthCriteriaMet || sizeCriteriaMet,
+      criteriaExceeded: false,
     };
   }
 
