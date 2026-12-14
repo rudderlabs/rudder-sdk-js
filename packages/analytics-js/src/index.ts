@@ -7,6 +7,7 @@ export {
   type SessionOpts,
   type QueueOpts,
   type BeaconQueueOpts,
+  type TransformationQueueOpts,
   type DestinationsQueueOpts,
   type UaChTrackLevel,
 } from '@rudderstack/analytics-js-common/types/LoadOptions';
