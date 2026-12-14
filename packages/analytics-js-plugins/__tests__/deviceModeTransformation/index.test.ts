@@ -903,43 +903,6 @@ describe('Device mode transformation plugin', () => {
       queue.stop();
     });
 
-    it('flushes by count and timer without registering page listeners in a worker', () => {
-      jest.useFakeTimers();
-      state.loadOptions.value.transformationQueueOptions = {
-        batch: { enabled: true, maxItems: 2, flushInterval: 1000 },
-      };
-      const plugin = DeviceModeTransformation().transformEvent as ExtensionPoint;
-      const worker = Object.create(globalThis, { document: { value: undefined } });
-      const listen = jest.fn();
-      worker.addEventListener = listen;
-      const scope = jest.replaceProperty(globalThis, 'globalThis', worker);
-      defaultHttpClient.getAsyncData.mockImplementation(({ callback }) => {
-        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
-      });
-      let queue: RetryQueue | undefined;
-      try {
-        queue = plugin.init?.(
-          state,
-          defaultPluginsManager,
-          defaultHttpClient,
-          defaultStoreManager,
-          defaultErrorHandler,
-          defaultLogger,
-        ) as RetryQueue;
-        expect(listen).not.toHaveBeenCalled();
-        queue.start();
-        plugin.enqueue?.(state, queue, makeEvent('1'), destinations);
-        plugin.enqueue?.(state, queue, makeEvent('2'), destinations);
-        expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
-        plugin.enqueue?.(state, queue, makeEvent('3'), destinations);
-        jest.advanceTimersByTime(1000);
-        expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(2);
-      } finally {
-        queue?.stop();
-        scope.restore();
-      }
-    });
-
     it('should flush a partial batch after flushInterval using default 12 items / 1000 ms', () => {
       jest.useFakeTimers();
       state.loadOptions.value.transformationQueueOptions = {
@@ -1180,72 +1143,8 @@ describe('Device mode transformation plugin', () => {
       queue.stop();
     });
 
-    it('should enforce maxSize cap even when maxItems is reached on the same event', () => {
-      state.loadOptions.value.transformationQueueOptions = {
-        batch: {
-          enabled: true,
-          maxItems: 2,
-          maxSize: 1024 * 1024, // clamped to 512 KB by RetryQueue
-          flushInterval: 1000,
-        },
-      };
-
-      const sentPayloads: any[] = [];
-      defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
-        sentPayloads.push(JSON.parse(options.data));
-        callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
-      });
-
-      const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
-        state,
-        defaultPluginsManager,
-        defaultHttpClient,
-        defaultStoreManager,
-        defaultErrorHandler,
-        defaultLogger,
-      ) as RetryQueue;
-
-      queue.start();
-
-      // Two events (~270 KB each): reaching maxItems=2 pushes combined payload > 512 KB
-      const largeEvent1 = {
-        ...makeEvent('1'),
-        properties: { blob: new Array(270001).join('a') },
-      } as unknown as RudderEvent;
-      const largeEvent2 = {
-        ...makeEvent('2'),
-        properties: { blob: new Array(270001).join('b') },
-      } as unknown as RudderEvent;
-
-      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
-        state,
-        queue,
-        largeEvent1,
-        [destinations[0]],
-      );
-      expect(sentPayloads).toHaveLength(0);
-
-      (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
-        state,
-        queue,
-        largeEvent2,
-        [destinations[0]],
-      );
-
-      // Must dispatch only event 1 (within 512 KB) and keep event 2 buffered for the next batch
-      expect(sentPayloads).toHaveLength(1);
-      expect(sentPayloads[0].batch).toHaveLength(1);
-      expect(sentPayloads[0].batch[0].event.messageId).toBe('msg_1');
-
-      queue.flushBatch();
-      expect(sentPayloads).toHaveLength(2);
-      expect(sentPayloads[1].batch).toHaveLength(1);
-      expect(sentPayloads[1].batch[0].event.messageId).toBe('msg_2');
-
-      queue.stop();
-    });
-
-    it('immediately dispatches an oversized singleton and respects destination policy on HTTP 413', () => {
+    it('flushes an oversized event alone on the timer and respects destination policy on HTTP 413', () => {
+      jest.useFakeTimers();
       state.loadOptions.value.transformationQueueOptions = {
         batch: {
           enabled: true,
@@ -1268,6 +1167,10 @@ describe('Device mode transformation plugin', () => {
 
       try {
         plugin.enqueue?.(state, queue, oversizedEvent, destinations);
+        jest.advanceTimersByTime(999);
+        expect(defaultHttpClient.getAsyncData).not.toHaveBeenCalled();
+
+        jest.advanceTimersByTime(1);
         expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
         const request = JSON.parse(defaultHttpClient.getAsyncData.mock.calls[0]![0].options.data);
         expect(request.batch.map(({ event }: { event: RudderEvent }) => event)).toEqual([
@@ -1284,78 +1187,5 @@ describe('Device mode transformation plugin', () => {
         queue.stop();
       }
     });
-
-    it.each([false, true])(
-      'dispatches both parts of a size split immediately (reentrant enqueue: %s)',
-      reentrant => {
-        state.loadOptions.value.transformationQueueOptions = {
-          batch: {
-            enabled: true,
-            maxItems: 5,
-            maxSize: 600,
-            flushInterval: 1000,
-          },
-        };
-
-        const sentPayloads: any[] = [];
-        let queueRef: RetryQueue | undefined;
-        let triggeredReentrant = false;
-
-        defaultHttpClient.getAsyncData.mockImplementation(({ options, callback }) => {
-          const parsed = JSON.parse(options.data);
-          sentPayloads.push(parsed);
-          // On first batch dispatch (prefix event 1), synchronously enqueue event 3
-          if (reentrant && !triggeredReentrant && queueRef) {
-            triggeredReentrant = true;
-            (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
-              state,
-              queueRef,
-              makeEvent('3'),
-              [destinations[0]],
-            );
-          }
-          callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
-        });
-
-        const queue = (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.init?.(
-          state,
-          defaultPluginsManager,
-          defaultHttpClient,
-          defaultStoreManager,
-          defaultErrorHandler,
-          defaultLogger,
-        ) as RetryQueue;
-        queueRef = queue;
-
-        queue.start();
-
-        // Event 1 fits under 600 bytes; Event 2 is oversized (> 600 bytes) on its own,
-        // forcing a split that dispatches Event 1 and Event 2 immediately.
-        (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
-          state,
-          queue,
-          makeEvent('1'),
-          [destinations[0]],
-        );
-        (DeviceModeTransformation()?.transformEvent as ExtensionPoint)?.enqueue?.(
-          state,
-          queue,
-          {
-            ...makeEvent('2'),
-            properties: { blob: new Array(1001).join('z') },
-          } as unknown as RudderEvent,
-          [destinations[0]],
-        );
-
-        expect(sentPayloads.map(p => p.batch[0].event.messageId)).toEqual(['msg_1', 'msg_2']);
-        // Flush any event added by the synchronous callback.
-        queue.flushBatch();
-
-        const allSentIds = sentPayloads.flatMap(p => p.batch.map((b: any) => b.event.messageId));
-        expect(allSentIds).toEqual(reentrant ? ['msg_1', 'msg_2', 'msg_3'] : ['msg_1', 'msg_2']);
-
-        queue.stop();
-      },
-    );
   });
 });

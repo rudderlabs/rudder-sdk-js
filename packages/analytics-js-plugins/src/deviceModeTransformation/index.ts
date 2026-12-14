@@ -21,8 +21,7 @@ import {
 import { getDMTDeliveryPayload } from '../utilities/eventsDelivery';
 import { QUEUE_NAME, REQUEST_TIMEOUT_MS } from './constants';
 import { RetryQueue } from '../utilities/retryQueue/RetryQueue';
-import type { DoneCallback, IQueue, QueueItem, QueueProcessCallbackInfo } from '../types/plugins';
-import { BATCH_QUEUE_ITEM_TYPE } from '../utilities/retryQueue/constants';
+import type { DoneCallback, IQueue, QueueProcessCallbackInfo } from '../types/plugins';
 import type { TransformationQueueItemData, TransformationRetryQueueItemData } from './types';
 import {
   isErrRetryable,
@@ -32,48 +31,6 @@ import {
 } from '../shared-chunks/common';
 
 const pluginName: PluginName = 'DeviceModeTransformation';
-
-class TransformationQueue extends RetryQueue {
-  override flushBatchOnPageLeave() {
-    if (globalThis.document) {
-      super.flushBatchOnPageLeave();
-    }
-  }
-
-  override getBatchDispatchInfo(items: QueueItem[]) {
-    const maxItems = this.batch.maxItems!;
-    if (items.length > maxItems) {
-      return { criteriaMet: false, criteriaExceeded: true };
-    }
-    const size = this.batchSizeCalcCb!(items.map(({ item }) => item));
-    const oversized = size > this.batch.maxSize!;
-    return {
-      criteriaMet: oversized
-        ? items.length === 1
-        : size === this.batch.maxSize || items.length === maxItems,
-      criteriaExceeded: items.length > 1 && oversized,
-    };
-  }
-
-  override handleNewItemForBatch(entry: QueueItem) {
-    const batchEntry = super.handleNewItemForBatch(entry);
-    if (batchEntry) {
-      const pending = this.getStorageEntry(QueueStatuses.BATCH_QUEUE) as QueueItem[] | null;
-      if (pending?.length === 1 && this.getBatchDispatchInfo(pending).criteriaMet) {
-        const singleton = pending[0]!;
-        // Clear the retained singleton before dispatching the prefix, which can reenter enqueue.
-        this.setStorageEntry(QueueStatuses.BATCH_QUEUE, []);
-        this.pushToMainQueue(batchEntry);
-        return this.genQueueItem(
-          [singleton.item] as TransformationQueueItemData[],
-          BATCH_QUEUE_ITEM_TYPE,
-          singleton.reclaimed,
-        );
-      }
-    }
-    return batchEntry;
-  }
-}
 
 const DeviceModeTransformation = (): ExtensionPlugin => ({
   name: pluginName,
@@ -97,8 +54,7 @@ const DeviceModeTransformation = (): ExtensionPlugin => ({
         state.loadOptions.value.transformationQueueOptions,
       );
 
-      const Queue = finalQOpts.batch?.enabled ? TransformationQueue : RetryQueue;
-      const eventsQueue = new Queue(
+      const eventsQueue = new RetryQueue(
         // adding write key to the queue name to avoid conflicts
         `${QUEUE_NAME}_${writeKey}`,
         finalQOpts,
