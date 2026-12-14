@@ -763,30 +763,35 @@ describe('Device mode transformation plugin', () => {
       }
     });
 
-    it('flushes buffered events in one request on page leave', () => {
+    it('flushes buffered events in one /transform request when the document becomes hidden', () => {
       jest.useFakeTimers();
       state.loadOptions.value.transformationQueueOptions = { batch: { enabled: true } };
-      const page = new EventTarget();
-      jest.spyOn(document, 'addEventListener').mockImplementation(page.addEventListener.bind(page));
+      const windowListener = jest.spyOn(window, 'addEventListener');
+      const documentListener = jest.spyOn(document, 'addEventListener');
       defaultHttpClient.getAsyncData.mockReset().mockImplementation(({ callback }) => {
         callback(JSON.stringify({ transformedBatch: [] }), { xhr: { status: 200 } });
       });
       const queue = startQueue();
 
       try {
-        plugin.enqueue?.(state, queue, makeEvent('1'), destinations);
-        plugin.enqueue?.(state, queue, makeEvent('2'), destinations);
+        const events = [makeEvent('1'), makeEvent('2'), makeEvent('3')];
+        events.forEach(event => plugin.enqueue?.(state, queue, event, destinations));
         expect(defaultHttpClient.getAsyncData).not.toHaveBeenCalled();
 
-        page.dispatchEvent(new Event('pagehide'));
+        jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
         expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
+        const [{ url, options }] = defaultHttpClient.getAsyncData.mock.calls[0]!;
+        expect(url).toBe(`${dummyDataplaneHost}/transform`);
         expect(
-          JSON.parse(defaultHttpClient.getAsyncData.mock.calls[0]![0].options.data).batch,
-        ).toHaveLength(2);
-        jest.advanceTimersByTime(1000);
+          JSON.parse(options.data).batch.map(({ event }: { event: RudderEvent }) => event),
+        ).toEqual(events);
+        jest.advanceTimersByTime(queue.batch.flushInterval);
         expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
       } finally {
         queue.stop();
+        windowListener.mock.calls.forEach(args => window.removeEventListener(...args));
+        documentListener.mock.calls.forEach(args => document.removeEventListener(...args));
       }
     });
 
