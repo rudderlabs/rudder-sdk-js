@@ -80,7 +80,7 @@ jobs:
         uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
           egress-policy: block
-          allowed-endpoints: |
+          allowed-endpoints: >
             github.com:443
             api.github.com:443
             *.actions.githubusercontent.com:443
@@ -220,9 +220,10 @@ jobs:
         uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
           egress-policy: block
-          allowed-endpoints: |
+          allowed-endpoints: >
             github.com:443
             api.github.com:443
+            codeload.github.com:443
             *.actions.githubusercontent.com:443
             registry.npmjs.org:443
             nodejs.org:443
