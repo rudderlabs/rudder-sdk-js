@@ -52,7 +52,7 @@ class Posthog {
     if (options && !options.loadIntegration) {
       return;
     }
-    loadNativeSdk(this.yourInstanceIntegrity);
+    loadNativeSdk();
 
     const configObject = {
       api_host: this.yourInstance,
@@ -77,7 +77,7 @@ class Posthog {
       configObject.persistence = 'localStorage+cookie';
     }
 
-    posthog.init(this.teamApiKey, configObject);
+    posthog.init(this.teamApiKey, configObject, undefined, this.yourInstanceIntegrity);
   }
 
   isLoaded() {

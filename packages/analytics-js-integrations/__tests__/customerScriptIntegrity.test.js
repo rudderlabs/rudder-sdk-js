@@ -197,19 +197,38 @@ test.each([undefined, invalid, hash])(
   },
 );
 
-test('PostHog applies each destination its own hash through the shared init stub', () => {
-  const second = `sha384-${'c'.repeat(64)}`;
-  new Posthog({ yourInstance: 'https://one.example', teamApiKey: 'one' }, analytics).init();
-  new Posthog(
-    { yourInstance: 'https://two.example', teamApiKey: 'two', yourInstanceIntegrity: second },
-    analytics,
-  ).init();
-  const one = document.querySelector('script[src="https://one.example/static/array.js"]');
-  const two = document.querySelector('script[src="https://two.example/static/array.js"]');
-  expect(one.integrity).toBeUndefined();
-  expect(two.integrity).toBe(second);
-  expect(two.getAttribute('crossorigin')).toBe('anonymous');
-});
+test.each([
+  ['second only', undefined, `sha384-${'c'.repeat(64)}`],
+  ['first only', `sha384-${'d'.repeat(64)}`, undefined],
+  ['both', `sha384-${'d'.repeat(64)}`, `sha384-${'c'.repeat(64)}`],
+])(
+  'PostHog applies each destination its own hash across separate bundle loads (%s)',
+  (_, firstHash, secondHash) => {
+    // Each destination gets its own copy of the bundle, as when the SDK loads it twice.
+    const loadBundle = () => {
+      let Bundle;
+      jest.isolateModules(() => {
+        Bundle = require('../src/integrations/Posthog/browser').default;
+      });
+      return Bundle;
+    };
+    const FirstCopy = loadBundle();
+    const SecondCopy = loadBundle();
+    new FirstCopy(
+      { yourInstance: 'https://one.example', teamApiKey: 'one', yourInstanceIntegrity: firstHash },
+      analytics,
+    ).init();
+    new SecondCopy(
+      { yourInstance: 'https://two.example', teamApiKey: 'two', yourInstanceIntegrity: secondHash },
+      analytics,
+    ).init();
+    const one = document.querySelector('script[src="https://one.example/static/array.js"]');
+    const two = document.querySelector('script[src="https://two.example/static/array.js"]');
+    expect(one.integrity).toBe(firstHash);
+    expect(two.integrity).toBe(secondHash);
+    expect(two.getAttribute('crossorigin')).toBe(secondHash ? 'anonymous' : null);
+  },
+);
 
 test('Rockerbox retains stub readiness without a valid hash', () => {
   const instance = new Rockerbox(

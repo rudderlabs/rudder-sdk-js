@@ -1,17 +1,14 @@
 import { LOAD_ORIGIN } from '@rudderstack/analytics-js-legacy-utilities/constants';
 
-// The init stub below is installed once and shared by every PostHog destination,
-// so it reads the hash of the destination that is currently initialising.
-let currentIntegrity;
-
-function loadNativeSdk(integrity) {
-  currentIntegrity = integrity;
+function loadNativeSdk() {
   !(function (t, e) {
     var o, n, p, r;
     e.__SV ||
       ((window.posthog = e),
       (e._i = []),
-      (e.init = function (i, s, a) {
+      // The stub is installed once and shared by every PostHog destination, even across
+      // separate bundle loads, so each init call passes its own hash.
+      (e.init = function (i, s, a, integrity) {
         function g(t, e) {
           var o = e.split('.');
           2 == o.length && ((t = t[o[0]]), (e = o[1])),
@@ -23,8 +20,8 @@ function loadNativeSdk(integrity) {
           (p.async = !0),
           p.setAttribute('data-loader', LOAD_ORIGIN),
           (p.src = s.api_host + '/static/array.js');
-        if (currentIntegrity) {
-          p.integrity = currentIntegrity;
+        if (integrity) {
+          p.integrity = integrity;
           p.crossOrigin = 'anonymous';
         }
         (r = t.getElementsByTagName('script')[0]).parentNode.insertBefore(p, r);
