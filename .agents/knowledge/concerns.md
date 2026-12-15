@@ -62,5 +62,5 @@
 
 ## SDK-7263 — Release Egress Enforcement Gaps
 
-- `step-security/harden-runner` in `egress-policy: audit` does not block outbound traffic. On `arc-amd64` release jobs it cannot enforce even a block policy without the StepSecurity ARC agent; confirm the agent or a DevOps-owned Kubernetes network policy before treating ARC CDN deploy, rollback, and helper jobs as protected. Moving CDN jobs to GitHub-hosted runners additionally requires checking AWS OIDC role trust and S3 bucket source-network restrictions.
+- `step-security/harden-runner` in `egress-policy: audit` does not block outbound traffic. ARC release jobs that hold a secret run in `block`, enforced by the StepSecurity ARC agent on `arc-amd64`. ARC jobs without secrets stay in `audit`.
 - Hosted release-job allowlists derived from workflow calls are provisional until checked against StepSecurity insights from actual release, beta, and rollback runs. `setup-node` npm caching may use variable Azure Blob hosts, while optional release-thread artifact downloads follow API redirects: measure exact hosts or remove the remote cache rather than broadly allowing `*.blob.core.windows.net:443`. Live runs must confirm no blocked calls before asserting enforcement is complete.
