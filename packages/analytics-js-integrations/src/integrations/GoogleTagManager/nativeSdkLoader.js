@@ -1,6 +1,6 @@
 import { LOAD_ORIGIN } from '@rudderstack/analytics-js-legacy-utilities/constants';
 
-function loadNativeSdk(containerID, serverUrl, environmentID, authorizationToken, integrity, onLoad) {
+function loadNativeSdk(containerID, serverUrl, environmentID, authorizationToken, integrity) {
   const defaultUrl = 'https://www.googletagmanager.com';
   window.finalUrl = serverUrl || defaultUrl;
 
@@ -25,7 +25,6 @@ function loadNativeSdk(containerID, serverUrl, environmentID, authorizationToken
     if (integrity) {
       gtmScript.integrity = integrity;
       gtmScript.crossOrigin = 'anonymous';
-      gtmScript.onload = onLoad;
     }
 
     firstScript.parentNode.insertBefore(gtmScript, firstScript);

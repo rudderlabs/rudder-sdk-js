@@ -5,7 +5,6 @@ import { ScriptLoader } from '@rudderstack/analytics-js-legacy-utilities/ScriptL
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
 import { isValidSriValue } from '../../utils/isValidSriValue';
-import { getUrlHostname } from '../../utils/utils';
 import { updateSaleObject, getMergedProductIds } from './utils';
 
 const logger = new Logger(DISPLAY_NAME);
@@ -18,10 +17,7 @@ class PostAffiliatePro {
     this.analytics = analytics;
     this.name = NAME;
     this.url = config.url;
-    const host = getUrlHostname(this.url);
-    this.hasCustomerUrl = Boolean(
-      this.url && host !== 'postaffiliatepro.com' && !host?.endsWith('.postaffiliatepro.com'),
-    );
+    this.hasCustomerUrl = Boolean(this.url);
     this.urlIntegrity =
       this.hasCustomerUrl && isValidSriValue(config.urlIntegrity) ? config.urlIntegrity : undefined;
     this.mergeProducts = config.mergeProducts;

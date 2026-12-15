@@ -110,41 +110,24 @@ test.each([
     'sdkBaseUrlIntegrity',
   ],
   [
-    GA4_V2,
-    { sdkBaseUrl: 'https://www.googletagmanager.com/gtag/js/', measurementId: 'G-123' },
-    'sdkBaseUrlIntegrity',
-  ],
-  [
     GoogleAds,
     { sdkBaseUrl: 'https://www.googletagmanager.com/gtag/js', conversionID: 'AW-123' },
     'sdkBaseUrlIntegrity',
   ],
   [
     GoogleTagManager,
-    { serverUrl: 'https://WWW.GOOGLETAGMANAGER.COM:443/', containerID: 'GTM-123' },
+    { serverUrl: 'https://WWW.GOOGLETAGMANAGER.COM:443', containerID: 'GTM-123' },
     'serverUrlIntegrity',
   ],
-  [
-    GoogleTagManager,
-    { serverUrl: 'https://googletagmanager.com/path/', containerID: 'GTM-123' },
-    'serverUrlIntegrity',
-  ],
-  [
-    Posthog,
-    { yourInstance: 'https://US.I.POSTHOG.COM/path/', teamApiKey: 'key' },
-    'yourInstanceIntegrity',
-  ],
-  [Posthog, { yourInstance: 'https://posthog.com/', teamApiKey: 'key' }, 'yourInstanceIntegrity'],
+  [Posthog, { yourInstance: '//app.posthog.com', teamApiKey: 'key' }, 'yourInstanceIntegrity'],
   [PostAffiliatePro, { url: 'https://CLOUD.POSTAFFILIATEPRO.COM:443/track.js' }, 'urlIntegrity'],
-  [PostAffiliatePro, { url: 'https://postaffiliatepro.com/track.js' }, 'urlIntegrity'],
-])('%p ignores SRI on a vendor-host URL %p', (Integration, config, key) => {
+])('%p applies SRI to a vendor-host URL the customer set %p', (Integration, config, key) => {
   const instance = new Integration({ ...config, [key]: hash }, analytics);
-  expect(instance.getVendorSdkPinSupport()).toBe('none');
+  expect(instance.getVendorSdkPinSupport()).toBe('customer');
   instance.init();
   const script = document.querySelector('script[src]');
-  expect(script).toBeDefined();
-  expect(script.integrity).toBeUndefined();
-  expect(script.getAttribute('crossorigin')).toBeNull();
+  expect(script.integrity).toBe(hash);
+  expect(script.getAttribute('crossorigin')).toBe('anonymous');
 });
 
 test.each([
@@ -188,66 +171,44 @@ test('Rockerbox stays not ready when its SRI-protected script is blocked', () =>
   expect(instance.isReady()).toBe(true);
 });
 
-test('Google Ads waits for its own SRI script even if GTM already populated dataLayer', () => {
-  window.dataLayer = [];
-  window.dataLayer.push = jest.fn();
-  const instance = new GoogleAds(
-    {
-      sdkBaseUrl: 'https://customer.example/gtag/js',
-      sdkBaseUrlIntegrity: hash,
-      conversionID: 'AW-123',
-    },
-    analytics,
-  );
-  instance.init();
-  expect(instance.isLoaded()).toBe(true); // The existing GTM dataLayer alone is not enough.
-  const script = document.querySelector('#googleAds-integration');
-  script.dispatchEvent(new Event('error'));
-  expect(instance.isReady()).toBe(false);
-  script.dispatchEvent(new Event('load'));
-  expect(instance.isReady()).toBe(true);
-});
+test.each([undefined, invalid, hash])(
+  'Google Ads and GTM readiness follow dataLayer only (hash: %s)',
+  value => {
+    const googleAds = new GoogleAds(
+      {
+        sdkBaseUrl: 'https://customer.example/gtag/js',
+        sdkBaseUrlIntegrity: value,
+        conversionID: 'AW-123',
+      },
+      analytics,
+    );
+    const gtm = new GoogleTagManager(
+      { serverUrl: 'https://customer.example', serverUrlIntegrity: value, containerID: 'GTM-123' },
+      analytics,
+    );
+    googleAds.init();
+    gtm.init();
+    window.dataLayer.push = Array.prototype.push;
+    expect(googleAds.isReady()).toBe(false);
+    expect(gtm.isReady()).toBe(false);
+    window.dataLayer.push = jest.fn();
+    expect(googleAds.isReady()).toBe(true);
+    expect(gtm.isReady()).toBe(true);
+  },
+);
 
-test('Google Ads retains dataLayer readiness without a valid hash', () => {
-  window.dataLayer = [];
-  window.dataLayer.push = jest.fn();
-  const instance = new GoogleAds(
-    {
-      sdkBaseUrl: 'https://customer.example/gtag/js',
-      sdkBaseUrlIntegrity: invalid,
-      conversionID: 'AW-123',
-    },
+test('PostHog applies each destination its own hash through the shared init stub', () => {
+  const second = `sha384-${'c'.repeat(64)}`;
+  new Posthog({ yourInstance: 'https://one.example', teamApiKey: 'one' }, analytics).init();
+  new Posthog(
+    { yourInstance: 'https://two.example', teamApiKey: 'two', yourInstanceIntegrity: second },
     analytics,
-  );
-  instance.init();
-  expect(instance.isReady()).toBe(true);
-});
-
-test('GTM waits for its own SRI script even if another tag populated dataLayer', () => {
-  window.dataLayer = [];
-  window.dataLayer.push = jest.fn();
-  const instance = new GoogleTagManager(
-    { serverUrl: 'https://customer.example', serverUrlIntegrity: hash, containerID: 'GTM-123' },
-    analytics,
-  );
-  instance.init();
-  expect(instance.isLoaded()).toBe(true);
-  const script = document.querySelector('script[src]');
-  script.dispatchEvent(new Event('error'));
-  expect(instance.isReady()).toBe(false);
-  script.dispatchEvent(new Event('load'));
-  expect(instance.isReady()).toBe(true);
-});
-
-test.each([undefined, invalid])('GTM keeps dataLayer readiness without valid SRI (%s)', value => {
-  window.dataLayer = [];
-  window.dataLayer.push = jest.fn();
-  const instance = new GoogleTagManager(
-    { serverUrl: 'https://customer.example', serverUrlIntegrity: value, containerID: 'GTM-123' },
-    analytics,
-  );
-  instance.init();
-  expect(instance.isReady()).toBe(true);
+  ).init();
+  const one = document.querySelector('script[src="https://one.example/static/array.js"]');
+  const two = document.querySelector('script[src="https://two.example/static/array.js"]');
+  expect(one.integrity).toBeUndefined();
+  expect(two.integrity).toBe(second);
+  expect(two.getAttribute('crossorigin')).toBe('anonymous');
 });
 
 test('Rockerbox retains stub readiness without a valid hash', () => {

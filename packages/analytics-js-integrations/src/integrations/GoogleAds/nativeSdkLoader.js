@@ -4,7 +4,7 @@ import Logger from '../../utils/logger';
 
 const logger = new Logger(DISPLAY_NAME);
 
-function loadNativeSdk(sourceUrl, integrity, onLoad) {
+function loadNativeSdk(sourceUrl, integrity) {
   (function (id, src, document) {
     logger.info(`in script loader=== ${id}`);
     const js = document.createElement('script');
@@ -12,7 +12,6 @@ function loadNativeSdk(sourceUrl, integrity, onLoad) {
     if (integrity) {
       js.integrity = integrity;
       js.crossOrigin = 'anonymous';
-      js.onload = onLoad;
     }
     js.async = 1;
     js.setAttribute('data-loader', LOAD_ORIGIN);

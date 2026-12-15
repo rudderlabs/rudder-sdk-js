@@ -51,11 +51,7 @@ class GoogleAds {
     this.v2 = getValueOrDefault(config.v2, true);
     this.allowIdentify = config.allowIdentify ?? false;
     const sanitizedSdkBaseUrl = removeTrailingSlashes(config.sdkBaseUrl);
-    this.hasCustomerSdkBaseUrl = Boolean(
-      sanitizedSdkBaseUrl &&
-      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com' &&
-      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com/gtag/js',
-    );
+    this.hasCustomerSdkBaseUrl = Boolean(sanitizedSdkBaseUrl);
     this.sdkBaseUrlIntegrity =
       this.hasCustomerSdkBaseUrl && isValidSriValue(config.sdkBaseUrlIntegrity)
         ? config.sdkBaseUrlIntegrity
@@ -78,16 +74,7 @@ class GoogleAds {
 
   init() {
     const sourceUrl = `${this.sdkBaseUrl}?id=${this.conversionId}`;
-    this.sdkScriptLoaded = false;
-    loadNativeSdk(
-      sourceUrl,
-      this.sdkBaseUrlIntegrity,
-      this.sdkBaseUrlIntegrity
-        ? () => {
-            this.sdkScriptLoaded = true;
-          }
-        : undefined,
-    );
+    loadNativeSdk(sourceUrl, this.sdkBaseUrlIntegrity);
 
     // Additional Settings
 
@@ -113,7 +100,7 @@ class GoogleAds {
   }
 
   isReady() {
-    return this.sdkBaseUrlIntegrity ? this.sdkScriptLoaded && this.isLoaded() : this.isLoaded();
+    return this.isLoaded();
   }
 
   identify(rudderElement) {

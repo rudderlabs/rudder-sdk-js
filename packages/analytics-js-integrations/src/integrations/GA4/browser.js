@@ -41,11 +41,7 @@ export default class GA4 {
     this.extendPageViewParams = config.extendPageViewParams || false;
     this.overrideClientAndSessionId = config.overrideClientAndSessionId || false;
     const sanitizedSdkBaseUrl = removeTrailingSlashes(config.sdkBaseUrl);
-    this.hasCustomerSdkBaseUrl = Boolean(
-      sanitizedSdkBaseUrl &&
-      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com' &&
-      sanitizedSdkBaseUrl !== 'https://www.googletagmanager.com/gtag/js',
-    );
+    this.hasCustomerSdkBaseUrl = Boolean(sanitizedSdkBaseUrl);
     this.sdkBaseUrlIntegrity =
       this.hasCustomerSdkBaseUrl && isValidSriValue(config.sdkBaseUrlIntegrity)
         ? config.sdkBaseUrlIntegrity

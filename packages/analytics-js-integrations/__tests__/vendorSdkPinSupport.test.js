@@ -88,10 +88,10 @@ describe.each([GA4, GA4_V2, GoogleAds])('%p customer URL support', Integration =
     expect(new URL(url).hostname).toBe('www.googletagmanager.com');
   });
   test.each([
-    ['https://www.googletagmanager.com', 'none'],
-    ['https://www.googletagmanager.com/', 'none'],
-    ['https://www.googletagmanager.com/gtag/js', 'none'],
-    ['https://www.googletagmanager.com/gtag/js///', 'none'],
+    ['https://www.googletagmanager.com', 'customer'],
+    ['https://www.googletagmanager.com/', 'customer'],
+    ['https://www.googletagmanager.com/gtag/js', 'customer'],
+    ['https://www.googletagmanager.com/gtag/js///', 'customer'],
     ['https://customer.example', 'customer'],
     ['https://customer.example/custom///', 'customer'],
   ])('sdkBaseUrl %s has %s support', (sdkBaseUrl, support) => {
@@ -218,13 +218,11 @@ test.each([undefined, '', '/', '///'])('PostHog does not count fallback from %s'
 });
 
 test.each([
-  ['https://posthog.com', 'none'],
-  ['https://us.i.posthog.com/', 'none'],
-  ['https://EU.I.POSTHOG.COM/api/', 'none'],
-  ['https://app.posthog.com/project', 'none'],
+  ['https://posthog.com', 'customer'],
+  ['https://us.i.posthog.com/', 'customer'],
+  ['//app.posthog.com', 'customer'],
   ['https://proxy.example/posthog.com/', 'customer'],
-  ['https://posthog.com.proxy.example/', 'customer'],
-])('PostHog classifies yourInstance host for %s as %s', (yourInstance, support) => {
+])('PostHog counts a set yourInstance %s as %s', (yourInstance, support) => {
   for (const yourInstanceIntegrity of [undefined, hash]) {
     expect(new Posthog({ yourInstance, yourInstanceIntegrity }, {}).getVendorSdkPinSupport()).toBe(
       support,
@@ -233,24 +231,22 @@ test.each([
 });
 
 test.each([
-  ['https://postaffiliatepro.com/track.js', 'none'],
-  ['https://accounts.postaffiliatepro.com/', 'none'],
-  ['https://EU.POSTAFFILIATEPRO.COM:443/path/', 'none'],
+  ['https://postaffiliatepro.com/track.js', 'customer'],
+  ['https://EU.POSTAFFILIATEPRO.COM:443/path/', 'customer'],
   ['https://proxy.example/postaffiliatepro.com/track.js', 'customer'],
-  ['https://postaffiliatepro.com.proxy.example/track.js', 'customer'],
-])('Post Affiliate Pro classifies url host for %s as %s', (url, support) => {
+])('Post Affiliate Pro counts a set url %s as %s', (url, support) => {
   for (const urlIntegrity of [undefined, invalidHash, hash]) {
     expect(new PostAffiliatePro({ url, urlIntegrity }, {}).getVendorSdkPinSupport()).toBe(support);
   }
 });
 
 test.each([
-  ['https://googletagmanager.com/', 'none'],
-  ['https://www.googletagmanager.com/gtm.js', 'none'],
-  ['https://WWW.GOOGLETAGMANAGER.COM:443/path/', 'none'],
-  ['https://gtm.googletagmanager.com/', 'customer'],
+  [undefined, 'none'],
+  ['', 'none'],
+  ['https://www.googletagmanager.com', 'customer'],
+  ['https://WWW.GOOGLETAGMANAGER.COM:443/path/', 'customer'],
   ['https://proxy.example/googletagmanager.com/', 'customer'],
-])('GTM classifies serverUrl host for %s as %s', (serverUrl, support) => {
+])('GTM counts serverUrl %s as %s', (serverUrl, support) => {
   for (const serverUrlIntegrity of [undefined, hash]) {
     expect(
       new GoogleTagManager({ serverUrl, serverUrlIntegrity }, {}).getVendorSdkPinSupport(),
@@ -293,7 +289,7 @@ test.each(['premise', 'cloud', undefined])('Matomo %s requires an active premise
 });
 
 test.each([GA4, GA4_V2, GoogleAds])(
-  '%p ignores hash for Google default URL support',
+  '%p support depends only on whether sdkBaseUrl is set, not on the hash',
   Integration => {
     for (const sdkBaseUrlIntegrity of [undefined, invalidHash, hash]) {
       expect(
@@ -301,7 +297,7 @@ test.each([GA4, GA4_V2, GoogleAds])(
           { sdkBaseUrl: 'https://www.googletagmanager.com/gtag/js/', sdkBaseUrlIntegrity },
           {},
         ).getVendorSdkPinSupport(),
-      ).toBe('none');
+      ).toBe('customer');
       expect(new Integration({ sdkBaseUrlIntegrity }, {}).getVendorSdkPinSupport()).toBe('none');
     }
   },

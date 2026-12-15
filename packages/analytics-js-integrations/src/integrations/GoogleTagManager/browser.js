@@ -2,7 +2,6 @@
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
 import { isValidSriValue } from '../../utils/isValidSriValue';
-import { getUrlHostname } from '../../utils/utils';
 import { loadNativeSdk } from './nativeSdkLoader';
 
 const logger = new Logger(DISPLAY_NAME);
@@ -16,10 +15,7 @@ class GoogleTagManager {
     this.containerID = config.containerID;
     this.name = NAME;
     this.serverUrl = config.serverUrl;
-    const host = getUrlHostname(this.serverUrl);
-    this.hasCustomerServerUrl = Boolean(
-      this.serverUrl && host !== 'googletagmanager.com' && host !== 'www.googletagmanager.com',
-    );
+    this.hasCustomerServerUrl = Boolean(this.serverUrl);
     this.serverUrlIntegrity =
       this.hasCustomerServerUrl && isValidSriValue(config.serverUrlIntegrity)
         ? config.serverUrlIntegrity
@@ -38,18 +34,12 @@ class GoogleTagManager {
   }
 
   init() {
-    this.sdkScriptLoaded = false;
     loadNativeSdk(
       this.containerID,
       this.serverUrl,
       this.environmentID,
       this.authorizationToken,
       this.serverUrlIntegrity,
-      this.serverUrlIntegrity
-        ? () => {
-            this.sdkScriptLoaded = true;
-          }
-        : undefined,
     );
   }
 
@@ -62,7 +52,7 @@ class GoogleTagManager {
   }
 
   isReady() {
-    return this.serverUrlIntegrity ? this.sdkScriptLoaded && this.isLoaded() : this.isLoaded();
+    return this.isLoaded();
   }
 
   identify(rudderElement) {
