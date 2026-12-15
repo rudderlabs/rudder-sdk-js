@@ -19,19 +19,4 @@ const getDestinationOptions = integrationsOptions =>
  */
 const sanitizeName = eventName => `rudder.${eventName.trim()}`;
 
-/**
- * Sanitizes the attributes object by formatting the keys and returning a new object with the formatted keys.
- *
- * @param {object} attributes - The attributes object to be sanitized.
- * @return {object} - The sanitized attributes object with formatted keys.
- */
-const sanitizeAttributes = attributes => {
-  const formattedAttributes = {};
-  for (const key of Object.keys(attributes)) {
-    const formattedKey = sanitizeName(key);
-    formattedAttributes[formattedKey] = attributes[key];
-  }
-  return formattedAttributes;
-};
-
-export { getDestinationOptions, sanitizeName, sanitizeAttributes };
+export { getDestinationOptions, sanitizeName };

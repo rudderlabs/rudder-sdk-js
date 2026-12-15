@@ -5,7 +5,7 @@
 /* eslint-disable camelcase */
 import { NAME, DISPLAY_NAME, DEFAULT_CONFIG } from './constants';
 import Logger from '../../utils/logger';
-import { getDestinationOptions, sanitizeName, sanitizeAttributes } from './utils';
+import { getDestinationOptions, sanitizeName } from './utils';
 import { loadNativeSdk } from './nativeSdkLoader';
 
 const logger = new Logger(DISPLAY_NAME);
@@ -78,11 +78,16 @@ class Wingify {
   }
 
   identify(rudderElement) {
+    if (typeof window.Wingify?.visitor !== 'function') {
+      logger.warn(
+        '[WINGIFY] identify:: the SmartCode on this page has no visitor function, so the traits are not sent',
+      );
+      return;
+    }
     const { message } = rudderElement;
-    const payload = message.context?.traits ?? message.traits ?? {};
-    const formattedAttributes = sanitizeAttributes(payload);
+    const traits = message.context?.traits ?? message.traits ?? {};
 
-    window.Wingify.visitor(formattedAttributes, { source: 'rudderstack' });
+    window.Wingify.visitor(traits, { source: 'rudderstack' });
   }
 
   track(rudderElement) {

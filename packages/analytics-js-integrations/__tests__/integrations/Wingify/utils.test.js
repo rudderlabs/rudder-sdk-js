@@ -1,4 +1,4 @@
-import { sanitizeName, sanitizeAttributes } from '../../../src/integrations/Wingify/utils';
+import { sanitizeName } from '../../../src/integrations/Wingify/utils';
 
 describe('Wingify utilities tests', () => {
   describe('Sanitize Names', () => {
@@ -13,24 +13,6 @@ describe('Wingify utilities tests', () => {
 
       expect(result1).toEqual(expectedName);
       expect(result2).toEqual(expectedName);
-    });
-  });
-
-  describe('Sanitize Attributes', () => {
-    it('should sanitize all the keys of the traits object', () => {
-      const attributes = {
-        companySize: 100,
-        companyName: 'RudderStack',
-      };
-
-      const expectedAttributes = {
-        'rudder.companySize': 100,
-        'rudder.companyName': 'RudderStack',
-      };
-
-      const result = sanitizeAttributes(attributes);
-
-      expect(result).toEqual(expectedAttributes);
     });
   });
 });

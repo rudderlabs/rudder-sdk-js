@@ -27,12 +27,10 @@ describe('Wingify init tests', () => {
 
   test('Testing init call of Wingify', () => {
     const appendedNodes = [];
-    const appendChildSpy = jest
-      .spyOn(document.head, 'appendChild')
-      .mockImplementation(node => {
-        appendedNodes.push(node);
-        return node;
-      });
+    const appendChildSpy = jest.spyOn(document.head, 'appendChild').mockImplementation(node => {
+      appendedNodes.push(node);
+      return node;
+    });
 
     wingify = new Wingify(
       {
@@ -107,7 +105,12 @@ describe('Wingify init tests', () => {
     expect(window.Wingify.event).toBeDefined();
     const queued = window.Wingify.filter(entry => entry[0] === 'event');
     expect(queued).toEqual([
-      ['event', 'rudder.Order Completed', { total: 0, revenue: 10 }, { source: 'rudderstack', ogName: 'Order Completed' }],
+      [
+        'event',
+        'rudder.Order Completed',
+        { total: 0, revenue: 10 },
+        { source: 'rudderstack', ogName: 'Order Completed' },
+      ],
     ]);
     expect(window.Wingify.some(entry => entry[0] === 'track.revenueConversion')).toBe(false);
 
@@ -221,11 +224,10 @@ describe('Wingify Identify Event', () => {
         },
       },
     });
-    expect(window.Wingify.visitor).toHaveBeenCalled();
     expect(window.Wingify.visitor).toHaveBeenCalledWith(
       {
-        'rudder.email': 'abc@rudderstack.com',
-        'rudder.isRudderEvents': true,
+        email: 'abc@rudderstack.com',
+        isRudderEvents: true,
       },
       {
         source: 'rudderstack',
@@ -246,12 +248,20 @@ describe('Wingify Identify Event', () => {
     });
     expect(window.Wingify.visitor).toHaveBeenCalledWith(
       {
-        'rudder.plan': 'enterprise',
+        plan: 'enterprise',
       },
       {
         source: 'rudderstack',
       },
     );
+  });
+
+  test('skips the call when the loaded SmartCode has no visitor function', () => {
+    window.Wingify = { push: jest.fn(), event: jest.fn() };
+    expect(() =>
+      mockWingify.identify({ message: { userId: 'rudder01', traits: { plan: 'enterprise' } } }),
+    ).not.toThrow();
+    expect(window.Wingify.push).not.toHaveBeenCalled();
   });
 });
 
