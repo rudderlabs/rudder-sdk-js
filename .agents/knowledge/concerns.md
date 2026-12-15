@@ -63,3 +63,8 @@
 ## SDK-7363 — Matomo Premise Readiness After Script Load
 
 - Historically, Matomo device mode's `isReady()` could remain false after the premise SDK replaced `window._paq.push`, causing a customer-URL premise destination newly eligible in strict mode to time out despite successful script loading. The requester initially deferred this fix, but SDK-7538 subsequently corrected readiness to wait for `isLoaded()` before pushing settings and returning true; preserve that correction when changing SRI behavior (`packages/analytics-js-integrations/src/integrations/Matomo/browser.js::isReady`).
+
+## SDK-7263 — Release Egress Enforcement Gaps
+
+- `step-security/harden-runner` in `egress-policy: audit` does not block outbound traffic. ARC release jobs that hold a secret run in `block`, enforced by the StepSecurity ARC agent on `arc-amd64`. ARC jobs without secrets stay in `audit`.
+- Hosted release-job allowlists derived from workflow calls are provisional until checked against StepSecurity insights from actual release, beta, and rollback runs. `setup-node` npm caching may use variable Azure Blob hosts, while optional release-thread artifact downloads follow API redirects: measure exact hosts or remove the remote cache rather than broadly allowing `*.blob.core.windows.net:443`. Live runs must confirm no blocked calls before asserting enforcement is complete.
