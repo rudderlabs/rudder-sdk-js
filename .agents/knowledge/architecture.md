@@ -29,3 +29,7 @@
 ## SDK-7262 — Rollback Dist-Tag Smoke-Test Path
 
 - `.github/workflows/rollback.yml` uses a `smoke_test` workflow-dispatch input on `main` to test dist-tag OIDC independently of CDN rollback; normal dispatch from a safe `v*` tag still runs CDN rollback. Keeping both paths in the same workflow avoids separate npm trusted-publisher registrations, and smoke tests do not touch the CDN. Both paths retain actor and rerun authorization checks.
+
+## SDK-7263 — Release Egress Job Scope
+
+- Release jobs in `egress-policy: block`: the GitHub-hosted `deploy-npm.yml` `determine-affected` and `deploy`, `publish-new-release.yml` `release` and `rollback.yml` `retag-npm`, and the `arc-amd64` jobs that hold a secret (AWS role or GitHub App key): `deploy.yml` `deploy`, `deploy-sanity-suite.yml` `deploy`, `rollback.yml` `rollback`, `validate-actor.yml`, `deploy-beta.yml` `get-deploy-inputs`, both `run-e2e-regression-test-suites.yml` trigger jobs, `draft-new-release.yml` and `create-hotfix-branch.yml`. The StepSecurity ARC agent enforces block on ARC. ARC jobs with no secrets stay in `audit`. `check_pr_title.yml` and `verify-sample-apps.yml` are PR-only validation workflows, not release jobs, so their egress policies should be evaluated separately.

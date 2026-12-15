@@ -67,10 +67,24 @@ jobs:
       contents: read # actions/checkout
       id-token: write # configure-aws-credentials assumes the deploy role through OIDC
     steps:
-      - name: Harden the runner (Audit all outbound calls)
+      - name: Harden the runner (Block unlisted outbound calls)
         uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            *.actions.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            registry.npmjs.org:443
+            awscli.amazonaws.com:443
+            sts.us-east-1.amazonaws.com:443
+            cloudfront.amazonaws.com:443
+            rudderlabs-cdn.s3.us-east-1.amazonaws.com:443
+            rudderlabs-cdn-dev.s3.us-east-1.amazonaws.com:443
+            rudderlabs-cdn-staging.s3.us-east-1.amazonaws.com:443
+            slack.com:443
 
       # $/ resolves from the workflow's own commit, not the workspace, so the
       # source checkout below can't delete it before the token step's post
