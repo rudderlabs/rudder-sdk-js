@@ -1,46 +1,27 @@
-# Getting Started with Create React App
+# React TypeScript sample app (Vite)
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+This sample loads the RudderStack JavaScript SDK (`@rudderstack/analytics-js`) in a React app. It uses [Vite](https://vite.dev/) for the dev server and build, and [Vitest](https://vitest.dev/) for tests.
 
-## Available Scripts
+## Configure
 
-In the project directory, you can run:
+1. In the repository root, create `.env` from `.env.example` if it does not exist yet. Do not overwrite an existing `.env`:
 
-### `npm start`
+   ```bash
+   [ -f .env ] || cp .env.example .env
+   ```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+2. In the root `.env`, set `WRITE_KEY` and `DATAPLANE_URL`. Set `CONFIG_SERVER_HOST` only when you use a custom control plane.
+3. Run the shared setup script from the repository root:
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+   ```bash
+   ./scripts/setup-examples-env.sh
+   ```
 
-### `npm test`
+The script creates this sample's `.env` file with the `VITE_RUDDERSTACK_*` values. You can also copy this directory's `.env.example` to `.env` and replace each placeholder manually.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Scripts
 
-### `npm run build`
-
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
-
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
-
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
+- `npm start` (or `npm run dev`): runs the dev server on [http://localhost:3000](http://localhost:3000). Set `PORT` in the shell or in this app's `.env` to use another port.
+- `npm test`: runs the tests once.
+- `npm run build`: builds the app into the `build` folder. To serve the app from a subdirectory (previously `PUBLIC_URL` with Create React App), pass the base path, for example `npm run build -- --base=/demo/`.
+- `npm run preview`: serves the production build locally.

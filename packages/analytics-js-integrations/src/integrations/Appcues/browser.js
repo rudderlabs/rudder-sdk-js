@@ -2,6 +2,7 @@
 import { NAME, DISPLAY_NAME } from './constants';
 import { ScriptLoader } from '@rudderstack/analytics-js-legacy-utilities/ScriptLoader';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import { isDefinedAndNotNullAndNotEmpty } from '../../utils/commonUtils';
 
 const logger = new Logger(DISPLAY_NAME);
@@ -15,6 +16,12 @@ class Appcues {
     this.accountId = config.accountId;
     this.apiKey = config.apiKey;
     this.nativeSdkUrl = config.nativeSdkUrl;
+    this.hasCustomerNativeSdkUrl =
+      isDefinedAndNotNullAndNotEmpty(this.nativeSdkUrl) && typeof this.nativeSdkUrl === 'string';
+    this.nativeSdkUrlIntegrity =
+      this.hasCustomerNativeSdkUrl && isValidSriValue(config.nativeSdkUrlIntegrity)
+        ? config.nativeSdkUrlIntegrity
+        : undefined;
     this.name = NAME;
     ({
       shouldApplyDeviceModeTransformation: this.shouldApplyDeviceModeTransformation,
@@ -24,18 +31,12 @@ class Appcues {
   }
 
   getVendorSdkPinSupport() {
-    return isDefinedAndNotNullAndNotEmpty(this.nativeSdkUrl) &&
-      typeof this.nativeSdkUrl === 'string'
-      ? 'customer'
-      : 'none';
+    return this.hasCustomerNativeSdkUrl ? 'customer' : 'none';
   }
 
   init() {
     let url = `https://fast.appcues.com/${this.accountId}.js`;
-    if (
-      isDefinedAndNotNullAndNotEmpty(this.nativeSdkUrl) &&
-      typeof this.nativeSdkUrl === 'string'
-    ) {
+    if (this.hasCustomerNativeSdkUrl) {
       if (this.nativeSdkUrl.endsWith('.js')) {
         url = this.nativeSdkUrl;
       } else if (this.nativeSdkUrl.endsWith('/')) {
@@ -44,7 +45,7 @@ class Appcues {
         url = `${this.nativeSdkUrl}/${this.accountId}.js`;
       }
     }
-    ScriptLoader('appcues-id', url);
+    ScriptLoader('appcues-id', url, { integrity: this.nativeSdkUrlIntegrity });
   }
 
   isLoaded() {

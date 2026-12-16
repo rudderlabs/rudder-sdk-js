@@ -1,0 +1,13 @@
+diff --git a/node_modules/commitizen/dist/configLoader/findup.js b/node_modules/commitizen/dist/configLoader/findup.js
+index 2e2f07a..1e5958d 100644
+--- a/node_modules/commitizen/dist/configLoader/findup.js
++++ b/node_modules/commitizen/dist/configLoader/findup.js
+@@ -312,7 +312,7 @@ function findup(patterns, options, fn) {
+     cov_wjwib8bhg().s[4]++;
+     file = patterns.filter(function (pattern) {
+       cov_wjwib8bhg().f[1]++;
+-      var configPath = (cov_wjwib8bhg().s[5]++, _glob.default.sync(pattern, options)[0]);
++      var configPath = (cov_wjwib8bhg().s[5]++, (_glob.default || _glob).sync(pattern, options)[0]);
+       cov_wjwib8bhg().s[6]++;
+       if (configPath) {
+         cov_wjwib8bhg().b[0][0]++;

@@ -1,5 +1,5 @@
 import sha256 from 'crypto-js/sha256';
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { removeUndefinedAndNullValues, validateEmail } from '../../utils/commonUtils';
 import { getDefinedTraits } from '../../utils/utils';
 import { normalizeCurrency, toMinorUnits } from './currency';
@@ -58,7 +58,7 @@ const pickFirst = (source, paths) => {
 const pickFirstString = (source, paths) => trimString(pickFirst(source, paths));
 
 /**
- * Resolves a destination-config supplied dot path. `get-value` walks the prototype chain,
+ * Resolves a destination-config supplied dot path. `get` walks the prototype chain,
  * so segments that would resolve to inherited members are rejected.
  */
 const getConfiguredValue = (source, path) => {

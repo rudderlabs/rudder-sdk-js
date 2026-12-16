@@ -1,5 +1,5 @@
 /* eslint-disable class-methods-use-this */
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { NAME, DISPLAY_NAME } from './constants';
 import sha256 from 'crypto-js/sha256';
 import Logger from '../../utils/logger';

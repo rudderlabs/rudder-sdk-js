@@ -1,9 +1,10 @@
 /* eslint-disable class-methods-use-this */
 /* eslint-disable no-underscore-dangle */
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { ScriptLoader } from '@rudderstack/analytics-js-legacy-utilities/ScriptLoader';
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import { updateSaleObject, getMergedProductIds } from './utils';
 
 const logger = new Logger(DISPLAY_NAME);
@@ -16,6 +17,9 @@ class PostAffiliatePro {
     this.analytics = analytics;
     this.name = NAME;
     this.url = config.url;
+    this.hasCustomerUrl = Boolean(this.url);
+    this.urlIntegrity =
+      this.hasCustomerUrl && isValidSriValue(config.urlIntegrity) ? config.urlIntegrity : undefined;
     this.mergeProducts = config.mergeProducts;
     this.accountId = config.accountId;
     this.affLinkId = config.affLinkId;
@@ -36,12 +40,16 @@ class PostAffiliatePro {
     } = destinationInfo ?? {});
   }
 
+  getVendorSdkPinSupport() {
+    return this.hasCustomerUrl ? 'customer' : 'none';
+  }
+
   init() {
     if (!this.url) {
       logger.error('URL is missing');
       return;
     }
-    ScriptLoader('pap_x2s6df8d', this.url);
+    ScriptLoader('pap_x2s6df8d', this.url, { integrity: this.urlIntegrity });
   }
 
   isLoaded() {

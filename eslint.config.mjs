@@ -163,7 +163,6 @@ export default [
       '@nx/enforce-module-boundaries': [
         'error',
         {
-          allow: ['rudderAnalyticsRemotePlugins/*'],
           banTransitiveDependencies: true,
           depConstraints: [
             {

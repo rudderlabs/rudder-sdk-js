@@ -1,6 +1,6 @@
 /* eslint-disable class-methods-use-this */
 /* eslint-disable no-underscore-dangle */
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
 import { getDestinationExternalID } from './utils';

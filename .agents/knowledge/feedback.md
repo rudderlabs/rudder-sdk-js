@@ -25,3 +25,13 @@
 
 - Keep npm credential-removal PRs focused on release and rollback paths. Make Dependabot configuration and unrelated CI runner migrations separate changes. Put detailed operator procedures in the shared JS SDK release runbook; do not link to that internal runbook from this public repository's contributor documentation.
 - Preserve the intentional `.github/dependabot.yml` policy established in PR #3325 (SDK-5569) during npm-token removal. A generic CI repository-check finding is not authorization to change that policy; take proposed Dependabot changes to the SDK team separately.
+
+## SDK-7363 — Preserve Upstream Integration Fixes Alongside SRI
+
+- When integrating customer-script SRI changes with upstream, retain the SDK-7538 Matomo `isReady()` fix (wait for `isLoaded()`, then push settings and return true) and the #3439 `getValue` replacement in PostHog and Post Affiliate Pro. Do not reintroduce the external `get-value` dependency (`packages/analytics-js-integrations/src/integrations/Matomo/browser.js`, `packages/analytics-js-integrations/src/integrations/Posthog/browser.js`, `packages/analytics-js-integrations/src/integrations/PostAffiliatePro/browser.js`).
+
+## SDK-7263 — Release Egress Review Guidance
+
+- Keep release egress allowlists and their maintenance instructions in the `js-sdk-release` skill in `rudderlabs/ai-code-skills`, the canonical internal release runbook, rather than public `rudder-sdk-js` documentation. Do not mark the egress PR ready until release and beta traffic has informed the lists.
+- For optional release-thread artifact downloads, permit only the exact artifact-storage hostname observed in StepSecurity insights; do not add `*.blob.core.windows.net:443` as a blanket exception.
+- Last-release traffic showed Nx Cloud access from `.github/workflows/publish-new-release.yml`'s `release` job and `.github/workflows/deploy-npm.yml`'s `deploy` job. Add `cloud.nx.app:443` to those two block-mode allowlists only; leave unrelated jobs and existing endpoint entries unchanged.

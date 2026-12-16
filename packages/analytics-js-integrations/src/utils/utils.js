@@ -1,4 +1,4 @@
-import get from 'get-value';
+import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { v4 as uuid } from '@lukeed/uuid';
 import { v4 as uuidSecure } from '@lukeed/uuid/secure';
 import { isDefined } from '@rudderstack/analytics-js-legacy-utilities/ObjectUtils';
@@ -287,7 +287,7 @@ function extractCustomFields(message, dest, keys, exclusionFields) {
  *
  * @param {*} message
  *
- * Use get-value to retrieve defined traits from message traits
+ * Retrieve defined traits from message traits
  */
 function getDefinedTraits(message) {
   const traitsValue = {

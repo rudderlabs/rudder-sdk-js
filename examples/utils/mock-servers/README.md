@@ -61,7 +61,7 @@ Sample apps are automatically configured to use these mock servers when:
    ```
 
 2. **Verification**: Sample apps read these values and configure the SDK:
-   - React: `REACT_APP_RUDDERSTACK_CONFIG_URL`  
+   - React: `VITE_RUDDERSTACK_CONFIG_URL`  
    - Next.js: `NEXT_PUBLIC_RUDDERSTACK_CONFIG_URL`
    - Angular: `NG_APP_RUDDERSTACK_CONFIG_URL` 
    - Gatsby: `GATSBY_RUDDERSTACK_CONFIG_URL`

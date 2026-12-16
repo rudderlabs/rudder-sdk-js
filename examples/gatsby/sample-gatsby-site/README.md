@@ -7,6 +7,10 @@
   Gatsby Minimal TypeScript Starter
 </h1>
 
+## Running this example
+
+Run `npm ci`, then `npm run develop` or `npm run build`. These scripts apply the glob compatibility patch for Gatsby 5. If you use the Gatsby CLI directly, run `npx patch-package` after installing dependencies.
+
 ## 🚀 Quick start
 
 1.  **Create a Gatsby site.**

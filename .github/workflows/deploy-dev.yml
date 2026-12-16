@@ -1,11 +1,9 @@
 name: Deploy to Development Environment
 
+# Push avoids secretless fork pull_request merges; the dev role can trust only refs/heads/develop.
 on:
-  workflow_dispatch:
-  pull_request:
+  push:
     branches: ['develop']
-    types:
-      - closed
 
 concurrency:
   group: ${{ github.workflow }}-develop
@@ -19,7 +17,8 @@ jobs:
     runs-on: arc-amd64
     outputs:
       trigger_source: ${{ steps.set-outputs.outputs.trigger_source }}
-    permissions: {}
+    permissions:
+      pull-requests: read # look up the PR this push merged
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
@@ -29,11 +28,31 @@ jobs:
       - name: Set outputs
         id: set-outputs
         env:
-          PR_HTML_URL: ${{ github.event.pull_request.html_url }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
           SERVER_URL: ${{ github.server_url }}
           ACTOR: ${{ github.actor }}
-        run: echo "trigger_source=PR <${PR_HTML_URL}|#${PR_NUMBER}> merged by <${SERVER_URL}/${ACTOR}|${ACTOR}>" >> $GITHUB_OUTPUT
+        run: |
+          pr=""
+          if [ "$EVENT_NAME" = "push" ]; then
+            # The commit-to-PR link can lag the push, so retry before falling back to the commit.
+            for attempt in 1 2 3 4 5; do
+              pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+                --jq "[.[] | select(.base.ref == \"develop\" and .merged_at != null and .merge_commit_sha == \"$SHA\")][0] // empty") || pr=""
+              [ -n "$pr" ] && break
+              [ "$attempt" -lt 5 ] && sleep 15
+            done
+          fi
+
+          if [ -n "$pr" ]; then
+            pr_url=$(jq -r .html_url <<< "$pr")
+            pr_number=$(jq -r .number <<< "$pr")
+            echo "trigger_source=PR <${pr_url}|#${pr_number}> merged by <${SERVER_URL}/${ACTOR}|${ACTOR}>" >> "$GITHUB_OUTPUT"
+          else
+            echo "trigger_source=Commit <${SERVER_URL}/${REPO}/commit/${SHA}|${SHA}> by <${SERVER_URL}/${ACTOR}|${ACTOR}>" >> "$GITHUB_OUTPUT"
+          fi
 
   deploy:
     permissions:
@@ -41,7 +60,6 @@ jobs:
       id-token: write # deploy job: AWS OIDC role
     name: Deploy to Development Environment
     needs: [get-deploy-inputs]
-    if: github.event.pull_request.merged == true
     uses: ./.github/workflows/deploy.yml
     with:
       environment: 'development'
@@ -65,7 +83,6 @@ jobs:
       contents: read # deploy-sanity-suite.yml: actions/checkout
       id-token: write # deploy-sanity-suite.yml: AWS OIDC role
     name: Deploy sanity suite
-    if: github.event.pull_request.merged == true
     needs: [get-deploy-inputs]
     uses: ./.github/workflows/deploy-sanity-suite.yml
     with:
