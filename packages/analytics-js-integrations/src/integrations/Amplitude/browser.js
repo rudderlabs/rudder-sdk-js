@@ -1,6 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable class-methods-use-this */
-import { NAME, DISPLAY_NAME, AMPLITUDE_SDK_V2 } from './constants';
+import { NAME, DISPLAY_NAME, AMPLITUDE_SDK_V1, AMPLITUDE_SDK_V2 } from './constants';
 import { isDefinedAndNotNullAndNotEmpty } from '../../utils/commonUtils';
 import Logger from '../../utils/logger';
 import { loadNativeSdkV1, loadNativeSdkV2 } from './nativeSdkLoader';
@@ -71,6 +71,11 @@ class Amplitude {
 
   getVendorSdkPinSupport() {
     return 'full';
+  }
+
+  // With loadIntegration disabled, the customer supplies the SDK and controls its version.
+  get usesPinnedV1() {
+    return this.analytics.loadIntegration && this.sdkVersion === AMPLITUDE_SDK_V1;
   }
 
   init() {
@@ -163,8 +168,7 @@ class Amplitude {
     if (userId) {
       // Amplitude Browser SDK v1 stopped starting a new session on a user ID
       // change in 1.10.7. Keep that documented v1 behavior.
-      const startNewSession =
-        this.sdkVersion !== AMPLITUDE_SDK_V2 && userId !== window.amplitude.getUserId();
+      const startNewSession = this.usesPinnedV1 && userId !== window.amplitude.getUserId();
       window.amplitude.setUserId(userId);
       if (startNewSession) {
         window.amplitude.setSessionId(Date.now());
@@ -399,6 +403,10 @@ class Amplitude {
       .setPrice(price)
       .setQuantity(quantity)
       .setEventProperties(properties);
+    // 1.14.0 overwrites $currency in event properties with the value from setCurrency.
+    if (this.usesPinnedV1 && typeof properties.$currency === 'string') {
+      amplitudeRevenue.setCurrency(properties.$currency);
+    }
     if (revenueType) {
       amplitudeRevenue.setRevenueType(revenueType);
     }

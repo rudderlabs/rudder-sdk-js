@@ -390,6 +390,21 @@ describe('Amplitude', () => {
       expect(script.integrity).toBe(AMPLITUDE_V1_SDK_INTEGRITY);
     });
 
+    it('should queue v1 revenue currency without queuing readiness checks', () => {
+      const amplitude = new Amplitude(destinationConfig, analyticsInstance, destinationInfo);
+      amplitude.init();
+
+      expect(amplitude.isReady()).toBe(false);
+      expect(amplitude.isReady()).toBe(false);
+      amplitude.track({
+        message: { event: 'Order Completed', properties: { revenue: 15, $currency: 'EUR' } },
+      });
+
+      expect(window.amplitude._q.map(call => call.name)).toEqual(['init', 'track', 'revenue']);
+      const [revenue] = window.amplitude._q[2].args;
+      expect(revenue._q).toContainEqual({ name: 'setCurrency', args: ['EUR'] });
+    });
+
     it('should set the correct SRI integrity on the injected v2 script', () => {
       const amplitude = new Amplitude(
         { ...destinationConfig, sdkVersion: 2 },
@@ -668,7 +683,7 @@ describe('Amplitude', () => {
     });
   });
 
-  describe('identify session reset', () => {
+  describe('SDK version compatibility', () => {
     let originalAmplitude;
 
     beforeEach(() => {
@@ -679,23 +694,52 @@ describe('Amplitude', () => {
       window.amplitude = originalAmplitude;
     });
 
-    const identifyWithUserId = (sdkVersion, currentUserId, userId) => {
+    const identifyWithUserId = (
+      sdkVersion,
+      currentUserId,
+      userId,
+      { traits, loadIntegration = true } = {},
+    ) => {
       const amplitude = new Amplitude(
         { ...destinationConfig, sdkVersion },
-        analyticsInstance,
+        { ...analyticsInstance, loadIntegration },
         destinationInfo,
       );
       window.amplitude = {
-        Identify: jest.fn(),
+        Identify: jest.fn(() => ({ set: jest.fn() })),
         getUserId: jest.fn(() => currentUserId),
         setUserId: jest.fn(),
         setSessionId: jest.fn(),
         setDeviceId: jest.fn(),
         identify: jest.fn(),
       };
-      amplitude.identify({ message: { userId, context: {} } });
+      amplitude.identify({ message: { userId, context: { traits } } });
       return window.amplitude;
     };
+
+    it('should start a new v1 session when an anonymous user logs in', () => {
+      const sdk = identifyWithUserId(1, undefined, 'USER_ID');
+
+      expect(sdk.setUserId).toHaveBeenCalledWith('USER_ID');
+      expect(sdk.setSessionId).toHaveBeenCalledTimes(1);
+      expect(sdk.setSessionId).toHaveBeenCalledWith(expect.any(Number));
+    });
+
+    it('should send traits without changing the v1 session when identify has no user ID', () => {
+      const sdk = identifyWithUserId(1, 'USER_ID', undefined, { traits: { plan: 'basic' } });
+
+      expect(sdk.identify).toHaveBeenCalledTimes(1);
+      expect(sdk.setUserId).not.toHaveBeenCalled();
+      expect(sdk.setSessionId).not.toHaveBeenCalled();
+    });
+
+    it('should let a preloaded SDK manage its own sessions', () => {
+      const sdk = identifyWithUserId(1, 'OLD_USER_ID', 'NEW_USER_ID', { loadIntegration: false });
+
+      expect(sdk.setUserId).toHaveBeenCalledWith('NEW_USER_ID');
+      expect(sdk.getUserId).not.toHaveBeenCalled();
+      expect(sdk.setSessionId).not.toHaveBeenCalled();
+    });
 
     it('should start a new v1 session when the user ID changes', () => {
       const sdk = identifyWithUserId(1, 'OLD_USER_ID', 'NEW_USER_ID');
@@ -718,6 +762,40 @@ describe('Amplitude', () => {
       expect(sdk.setUserId).toHaveBeenCalledWith('NEW_USER_ID');
       expect(sdk.setSessionId).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['v1 with an explicit $currency', 1, true, { $currency: 'EUR' }, 'EUR'],
+      ['v1 with only currency', 1, true, {}, undefined],
+      ['a preloaded v1 SDK', 1, false, { $currency: 'EUR' }, undefined],
+      ['v2', 2, true, { $currency: 'EUR' }, undefined],
+    ])(
+      'should preserve revenue behavior for %s',
+      (_, sdkVersion, loadIntegration, extra, expected) => {
+        const revenue = {
+          setPrice: jest.fn().mockReturnThis(),
+          setQuantity: jest.fn().mockReturnThis(),
+          setEventProperties: jest.fn().mockReturnThis(),
+          setRevenueType: jest.fn(),
+          setCurrency: jest.fn(),
+        };
+        window.amplitude = {
+          Revenue: jest.fn(() => revenue),
+          track: jest.fn(),
+          revenue: jest.fn(),
+        };
+        const amplitude = new Amplitude({ sdkVersion }, { ...analyticsInstance, loadIntegration });
+        const properties = { revenue: 15, currency: 'USD', ...extra };
+        amplitude.track({ message: { event: 'Order Completed', properties } });
+
+        expect(window.amplitude.revenue).toHaveBeenCalledWith(revenue);
+        expect(revenue.setEventProperties).toHaveBeenCalledWith(properties);
+        if (expected) {
+          expect(revenue.setCurrency).toHaveBeenCalledWith(expected);
+        } else {
+          expect(revenue.setCurrency).not.toHaveBeenCalled();
+        }
+      },
+    );
   });
 
   describe('track', () => {

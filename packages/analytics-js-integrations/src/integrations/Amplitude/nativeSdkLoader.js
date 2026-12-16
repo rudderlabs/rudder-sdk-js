@@ -1,7 +1,8 @@
 import { LOAD_ORIGIN } from '@rudderstack/analytics-js-legacy-utilities/constants';
 
 // Amplitude Browser SDK v1 loader — Amplitude's v1 docs snippet, plus the
-// RudderStack `data-loader` attribute. Amplitude's 1.14.0 snippet also queues
+// RudderStack `data-loader` attribute and the Revenue.setCurrency proxy.
+// Amplitude's 1.14.0 snippet also queues
 // non-promise calls such as `getDeviceId()`. This stub keeps the earlier
 // behavior because `isLoaded()` polls `getDeviceId()` until the SDK loads.
 function loadNativeSdkV1(e, t) {
@@ -75,6 +76,7 @@ function loadNativeSdkV1(e, t) {
           'setPrice',
           'setRevenue',
           'setRevenueType',
+          'setCurrency',
           'setEventProperties',
         ],
         v = 0;
