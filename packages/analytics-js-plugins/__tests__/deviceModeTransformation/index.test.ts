@@ -1,19 +1,31 @@
 /* eslint-disable no-plusplus */
 import { batch } from '@preact/signals-core';
-import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
-import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
+import type { RSAEvent, RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import type { Destination } from '@rudderstack/analytics-js-common/types/Destination';
+import {
+  defaultErrorHandler,
+  ErrorHandler,
+} from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
 import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger';
 import { defaultStoreManager } from '@rudderstack/analytics-js-common/__mocks__/StoreManager';
 import type { ExtensionPoint } from '@rudderstack/analytics-js-common/types/PluginEngine';
-import { defaultHttpClient } from '@rudderstack/analytics-js-common/__mocks__/HttpClient';
-import { defaultPluginsManager } from '@rudderstack/analytics-js-common/__mocks__/PluginsManager';
+import {
+  defaultHttpClient,
+  HttpClient,
+} from '@rudderstack/analytics-js-common/__mocks__/HttpClient';
+import {
+  defaultPluginsManager,
+  PluginsManager,
+} from '@rudderstack/analytics-js-common/__mocks__/PluginsManager';
 import * as utils from '../../src/deviceModeTransformation/utilities';
 import { DeviceModeTransformation } from '../../src/deviceModeTransformation';
+import { NativeDestinationQueue } from '../../src/nativeDestinationQueue';
 import {
   dummyDataplaneHost,
   dummyWriteKey,
   authToken,
   dmtSuccessResponse,
+  rudderEventPage,
 } from '../../__fixtures__/fixtures';
 import { server } from '../../__fixtures__/msw.server';
 import { resetState, state } from '../../__mocks__/state';
@@ -67,6 +79,71 @@ describe('Device mode transformation plugin', () => {
     },
   ];
   const destinationIds = ['id1', 'id2', 'id3'];
+
+  describe('untransformed fallback delivery', () => {
+    const transformEvent = DeviceModeTransformation().transformEvent as ExtensionPoint;
+    const nativeQueue = NativeDestinationQueue().destinationsEventsQueue as ExtensionPoint;
+    const httpClient = new HttpClient();
+    const errorHandler = new ErrorHandler();
+    let queue: RetryQueue;
+    let previousDestinations: typeof state.nativeDestinations.initializedDestinations.value;
+    const pageDestination = (index: number, page: (event: RSAEvent) => void): Destination => ({
+      ...destinations[index]!,
+      enabled: true,
+      config: {} as Destination['config'],
+      integration: { page, isReady: () => true },
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      previousDestinations = state.nativeDestinations.initializedDestinations.value;
+      const pluginsManager = new PluginsManager();
+      pluginsManager.invokeSingle.mockImplementation((extension, ...args) => {
+        if (extension === 'destinationsEventsQueue.enqueueEventToDestination') {
+          nativeQueue.enqueueEventToDestination!(...args);
+        }
+      });
+      queue = transformEvent.init!(
+        state,
+        pluginsManager,
+        httpClient,
+        defaultStoreManager,
+        errorHandler,
+      ) as RetryQueue;
+      queue.schedule.now = () => Date.now();
+      queue.start();
+    });
+
+    afterEach(() => {
+      queue.stop();
+      state.nativeDestinations.initializedDestinations.value = previousDestinations;
+      jest.useRealTimers();
+    });
+
+    it('gives each destination its own copy of an untransformed fallback event', () => {
+      const mutatePage = jest.fn(({ message }: RSAEvent) => {
+        (message.properties!.cart as { total: number }).total = 0;
+      });
+      const receivePage = jest.fn();
+      const fallbackDestinations = [mutatePage, receivePage].map((page, index) =>
+        pageDestination(index, page),
+      );
+      state.nativeDestinations.initializedDestinations.value = fallbackDestinations;
+      const event = { ...rudderEventPage, properties: { cart: { total: 10 } } };
+      // Access denied: the untransformed event goes to every destination
+      httpClient.getAsyncData.mockImplementation(({ callback }) => {
+        callback(undefined, { xhr: { status: 404 }, error: new Error('transform request failed') });
+      });
+
+      transformEvent.enqueue!(state, queue, event, fallbackDestinations);
+
+      expect(mutatePage).toHaveBeenCalledTimes(1);
+      expect(receivePage).toHaveBeenCalledWith({
+        message: { ...rudderEventPage, properties: { cart: { total: 10 } } },
+      });
+      expect(event.properties.cart.total).toBe(10);
+    });
+  });
 
   it('should add DeviceModeTransformation plugin in the loaded plugin list', () => {
     DeviceModeTransformation().initialize?.(state);
