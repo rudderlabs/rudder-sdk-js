@@ -3,10 +3,10 @@
 import { errorMock } from '../../../__mocks__/logger';
 import Amplitude from '../../../src/integrations/Amplitude/browser';
 
-const AMPLITUDE_V1_SDK_URL = 'https://cdn.amplitude.com/libs/analytics-browser-1.9.1-min.js.gz';
+const AMPLITUDE_V1_SDK_URL = 'https://cdn.amplitude.com/libs/analytics-browser-1.14.0-min.js.gz';
 const AMPLITUDE_V2_SDK_URL = 'https://cdn.amplitude.com/libs/analytics-browser-2.32.0-min.js.gz';
 const AMPLITUDE_V1_SDK_INTEGRITY =
-  'sha384-TPZhteUkZj8CAyBx+GZZytBdkuKnhKsSKcCoVCq0QSteWf/Kw5Kb9oVFUROLE1l3';
+  'sha384-o9+x1Hb+cy1ESJsIzU45HPwAYxhPDiidOC6avKQnouK5dIsv7ycQghRWMK5eASVm';
 const AMPLITUDE_V2_SDK_INTEGRITY =
   'sha384-hZ3s3uB8PfU4QYbgXXtU9kEy7lt8i7kRKIWzbVjnS//GQSyv42iEVDEniwLASsSh';
 

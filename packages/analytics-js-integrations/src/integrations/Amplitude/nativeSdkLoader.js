@@ -1,7 +1,9 @@
 import { LOAD_ORIGIN } from '@rudderstack/analytics-js-legacy-utilities/constants';
 
-// Amplitude Browser SDK v1 loader — verbatim from Amplitude's docs,
-// plus the RudderStack `data-loader` attribute.
+// Amplitude Browser SDK v1 loader — Amplitude's v1 docs snippet, plus the
+// RudderStack `data-loader` attribute. Amplitude's 1.14.0 snippet also queues
+// non-promise calls such as `getDeviceId()`. This stub keeps the earlier
+// behavior because `isLoaded()` polls `getDeviceId()` until the SDK loads.
 function loadNativeSdkV1(e, t) {
   'use strict';
   var n = e.amplitude || { _q: [], _iq: {} };
@@ -30,10 +32,10 @@ function loadNativeSdkV1(e, t) {
     var a = t.createElement('script');
     a.setAttribute('data-loader', LOAD_ORIGIN),
       (a.type = 'text/javascript'),
-      (a.integrity = 'sha384-TPZhteUkZj8CAyBx+GZZytBdkuKnhKsSKcCoVCq0QSteWf/Kw5Kb9oVFUROLE1l3'),
+      (a.integrity = 'sha384-o9+x1Hb+cy1ESJsIzU45HPwAYxhPDiidOC6avKQnouK5dIsv7ycQghRWMK5eASVm'),
       (a.crossOrigin = 'anonymous'),
       (a.async = !0),
-      (a.src = 'https://cdn.amplitude.com/libs/analytics-browser-1.9.1-min.js.gz'),
+      (a.src = 'https://cdn.amplitude.com/libs/analytics-browser-1.14.0-min.js.gz'),
       (a.onload = function () {
         e.amplitude.runQueuedFunctions || console.log('[Amplitude] Error: could not load SDK');
       });
