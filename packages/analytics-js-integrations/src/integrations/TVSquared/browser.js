@@ -10,6 +10,9 @@ import { getAction } from './utils';
 
 const logger = new Logger(DISPLAY_NAME);
 
+// clientId becomes part of the script host, so only host name characters are allowed
+const CLIENT_ID_REGEX = /^[A-Za-z0-9.-]+$/;
+
 class TVSquared {
   constructor(config, analytics, destinationInfo) {
     if (analytics.logLevel) {
@@ -28,6 +31,11 @@ class TVSquared {
   }
 
   init() {
+    if (!CLIENT_ID_REGEX.test(String(this.clientId ?? ''))) {
+      logger.error('Invalid Client ID');
+      return;
+    }
+
     window._tvq = window._tvq || [];
     let url = document.location.protocol === 'https:' ? 'https://' : 'http://';
     url += `collector-${this.clientId}.tvsquared.com/`;

@@ -9,6 +9,10 @@ import { loadNativeSdk } from './nativeSdkLoader';
 
 const logger = new Logger(DISPLAY_NAME);
 
+// Both IDs become part of the script host, so only their documented formats are allowed
+const PROJECT_ID_REGEX = /^ZN_[A-Za-z0-9]+$/;
+const BRAND_ID_REGEX = /^[A-Za-z0-9-]+$/;
+
 class Qualtrics {
   constructor(config, analytics, destinationInfo) {
     if (analytics.logLevel) {
@@ -34,6 +38,16 @@ class Qualtrics {
 
     if (!this.brandId) {
       logger.error(`${DISPLAY_NAME} :Brand ID missing`);
+      return;
+    }
+
+    if (!PROJECT_ID_REGEX.test(this.projectId)) {
+      logger.error('Invalid Project ID');
+      return;
+    }
+
+    if (!BRAND_ID_REGEX.test(this.brandId)) {
+      logger.error('Invalid Brand ID');
       return;
     }
 
