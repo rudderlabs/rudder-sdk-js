@@ -161,7 +161,14 @@ class Amplitude {
       });
     }
     if (userId) {
+      // Amplitude Browser SDK v1 stopped starting a new session on a user ID
+      // change in 1.10.7. Keep that documented v1 behavior.
+      const startNewSession =
+        this.sdkVersion !== AMPLITUDE_SDK_V2 && userId !== window.amplitude.getUserId();
       window.amplitude.setUserId(userId);
+      if (startNewSession) {
+        window.amplitude.setSessionId(Date.now());
+      }
     }
 
     if (traits) {

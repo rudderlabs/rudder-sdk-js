@@ -668,6 +668,58 @@ describe('Amplitude', () => {
     });
   });
 
+  describe('identify session reset', () => {
+    let originalAmplitude;
+
+    beforeEach(() => {
+      originalAmplitude = window.amplitude;
+    });
+
+    afterEach(() => {
+      window.amplitude = originalAmplitude;
+    });
+
+    const identifyWithUserId = (sdkVersion, currentUserId, userId) => {
+      const amplitude = new Amplitude(
+        { ...destinationConfig, sdkVersion },
+        analyticsInstance,
+        destinationInfo,
+      );
+      window.amplitude = {
+        Identify: jest.fn(),
+        getUserId: jest.fn(() => currentUserId),
+        setUserId: jest.fn(),
+        setSessionId: jest.fn(),
+        setDeviceId: jest.fn(),
+        identify: jest.fn(),
+      };
+      amplitude.identify({ message: { userId, context: {} } });
+      return window.amplitude;
+    };
+
+    it('should start a new v1 session when the user ID changes', () => {
+      const sdk = identifyWithUserId(1, 'OLD_USER_ID', 'NEW_USER_ID');
+
+      expect(sdk.setUserId).toHaveBeenCalledWith('NEW_USER_ID');
+      expect(sdk.setSessionId).toHaveBeenCalledTimes(1);
+      expect(sdk.setSessionId).toHaveBeenCalledWith(expect.any(Number));
+    });
+
+    it('should keep the v1 session when the user ID does not change', () => {
+      const sdk = identifyWithUserId(1, 'USER_ID', 'USER_ID');
+
+      expect(sdk.setUserId).toHaveBeenCalledWith('USER_ID');
+      expect(sdk.setSessionId).not.toHaveBeenCalled();
+    });
+
+    it('should keep the v2 session when the user ID changes', () => {
+      const sdk = identifyWithUserId(2, 'OLD_USER_ID', 'NEW_USER_ID');
+
+      expect(sdk.setUserId).toHaveBeenCalledWith('NEW_USER_ID');
+      expect(sdk.setSessionId).not.toHaveBeenCalled();
+    });
+  });
+
   describe('track', () => {
     // Track event with properties and no products
     it('should track event with properties and no products ', () => {
