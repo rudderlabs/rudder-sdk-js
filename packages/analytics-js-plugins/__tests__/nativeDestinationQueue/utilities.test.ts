@@ -5,7 +5,11 @@ import {
   shouldApplyTransformation,
   sendEventToDestination,
 } from '../../src/nativeDestinationQueue/utilities';
-import type { RudderContext, RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import type {
+  RSAEvent,
+  RudderContext,
+  RudderEvent,
+} from '@rudderstack/analytics-js-common/types/Event';
 import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
 
 describe('nativeDestinationQueue Plugin - utilities', () => {
@@ -167,6 +171,26 @@ describe('nativeDestinationQueue Plugin - utilities', () => {
       expect(destination.integration?.track).toHaveBeenCalledWith({ message: sampleTrackEvent });
     });
 
+    it('should isolate mutations when sending the same event to multiple destinations', () => {
+      const item = { ...sampleTrackEvent, properties: { revenue: 10 } };
+      const mutateTrack = jest.fn(({ message }: RSAEvent) => {
+        message.properties!.$value = message.properties!.revenue;
+        delete message.properties!.revenue;
+      });
+      const receiveTrack = jest.fn();
+      const firstDestination = { integration: { track: mutateTrack } } as unknown as Destination;
+      const secondDestination = { integration: { track: receiveTrack } } as unknown as Destination;
+
+      sendEventToDestination(item, firstDestination);
+      sendEventToDestination(item, secondDestination);
+
+      expect(mutateTrack).toHaveBeenCalledTimes(1);
+      expect(receiveTrack).toHaveBeenCalledWith({
+        message: { ...sampleTrackEvent, properties: { revenue: 10 } },
+      });
+      expect(item).toEqual({ ...sampleTrackEvent, properties: { revenue: 10 } });
+    });
+
     it('should skip sending the event if the event api is not supported by the integration', () => {
       const destination = {
         integration: {
@@ -199,7 +223,7 @@ describe('nativeDestinationQueue Plugin - utilities', () => {
           'Failed to send "track" event "sample event" to integration for destination "ID_sample-destination-id".',
         groupingHash:
           'Failed to send "track" event "sample event" to integration for destination "Destination Display Name".',
-          category: 'integrations',
+        category: 'integrations',
       });
     });
 
