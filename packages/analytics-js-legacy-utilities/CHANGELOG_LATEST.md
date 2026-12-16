@@ -1,6 +1,10 @@
-## [0.3.0](https://github.com/rudderlabs/rudder-sdk-js/compare/@rudderstack/analytics-js-legacy-utilities@0.2.0...@rudderstack/analytics-js-legacy-utilities@0.3.0) (2026-11-03)
+## [0.4.0](https://github.com/rudderlabs/rudder-sdk-js/compare/@rudderstack/analytics-js-legacy-utilities@0.3.0...@rudderstack/analytics-js-legacy-utilities@0.4.0) (2026-12-16)
 
 ### Features
 
-* **monorepo:** pin device mode vendor scripts ([#3329](https://github.com/rudderlabs/rudder-sdk-js/issues/3329)) ([18f5b4a](https://github.com/rudderlabs/rudder-sdk-js/commit/18f5b4ab3e5a830006ca3a8302fb5546faf5af8d))
+* **analytics-js-integrations:** add Wingify device mode integration ([#3375](https://github.com/rudderlabs/rudder-sdk-js/issues/3375)) ([c95489b](https://github.com/rudderlabs/rudder-sdk-js/commit/c95489bdfdc67b000867681f518859c508bcd155))
+
+### Performance Improvements
+
+* **monorepo:** replace get-value in browser bundles ([#3439](https://github.com/rudderlabs/rudder-sdk-js/issues/3439)) ([e4be51f](https://github.com/rudderlabs/rudder-sdk-js/commit/e4be51f25d6c512b27d6ec5042dcc96d67ae0c16))
 
