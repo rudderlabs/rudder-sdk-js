@@ -9,41 +9,35 @@
   ],
   "targets": {
     "test": {
-      "executor": "@nx/jest:jest",
+      "executor": "nx:run-commands",
       "outputs": [
-        "{workspaceRoot}/coverage/{projectRoot}"
+        "{projectRoot}/reports/coverage",
+        "{projectRoot}/reports/junit",
+        "{projectRoot}/reports/sonar"
       ],
       "options": {
-        "jestConfig": "packages/analytics-js-plugins/jest.config.mjs",
+        "command": "jest",
+        "config": "packages/analytics-js-plugins/jest.config.mjs",
+        "coverage": true,
         "passWithNoTests": true,
-        "codeCoverage": true,
         "watchAll": false,
         "forceExit": true
       },
       "configurations": {
         "ci": {
-          "ci": true,
-          "codeCoverage": true
+          "ci": true
         }
       }
     },
     "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": [
-        "{options.outputFile}"
-      ],
+      "executor": "nx:run-commands",
+      "outputs": ["{projectRoot}/reports/eslint.json"],
       "options": {
-        "hasTypeAwareRules": true,
-        "lintFilePatterns": [
-          "packages/analytics-js-plugins/src/**/*.{ts,js}",
-          "packages/analytics-js-plugins/{package,project}.json"
-        ]
+        "command": "eslint 'packages/analytics-js-plugins/src/**/*.{ts,js}' 'packages/analytics-js-plugins/{package,project}.json'"
       },
       "configurations": {
         "ci": {
-          "force": true,
-          "outputFile": "packages/analytics-js-plugins/reports/eslint.json",
-          "format": "json"
+          "command": "eslint 'packages/analytics-js-plugins/src/**/*.{ts,js}' 'packages/analytics-js-plugins/{package,project}.json' --format json --output-file packages/analytics-js-plugins/reports/eslint.json || test $? -eq 1"
         }
       }
     },

@@ -12,22 +12,23 @@ index 3cb3818..ff1af88 100644
                  title: `The following projects do not have a configuration for any of the provided targets ("${nxArgs.targets.join(', ')}")`,
                  bodyLines: invalidProjects.map((name) => `- ${name}`),
 diff --git a/node_modules/nx/dist/src/command-line/yargs-utils/shared-options.js b/node_modules/nx/dist/src/command-line/yargs-utils/shared-options.js
-index 92b2afa..9a23007 100644
+index fd61691..e987be6 100644
 --- a/node_modules/nx/dist/src/command-line/yargs-utils/shared-options.js
 +++ b/node_modules/nx/dist/src/command-line/yargs-utils/shared-options.js
-@@ -140,6 +140,10 @@ function withRunOptions(yargs) {
+@@ -140,6 +140,11 @@ function withRunOptions(yargs) {
          type: 'boolean',
          hidden: true,
          alias: 'agents',
 +    })
 +        .options('silent', {
 +        type: 'boolean',
++        hidden: true,
 +        default: false,
      });
  }
  function withTargetAndConfigurationOption(yargs, demandOption = true) {
 diff --git a/node_modules/nx/dist/src/tasks-runner/life-cycles/static-run-many-terminal-output-life-cycle.js b/node_modules/nx/dist/src/tasks-runner/life-cycles/static-run-many-terminal-output-life-cycle.js
-index a389729..5e8fee2 100644
+index 0b07a78..2bebeb8 100644
 --- a/node_modules/nx/dist/src/tasks-runner/life-cycles/static-run-many-terminal-output-life-cycle.js
 +++ b/node_modules/nx/dist/src/tasks-runner/life-cycles/static-run-many-terminal-output-life-cycle.js
 @@ -27,6 +27,9 @@ class StaticRunManyTerminalOutputLifeCycle {
@@ -50,7 +51,7 @@ index a389729..5e8fee2 100644
          output_1.output.addNewline();
          if (this.tasks.length === 0) {
              output_1.output.logSingleLine(`No tasks were run`);
-@@ -185,6 +191,10 @@ class StaticRunManyTerminalOutputLifeCycle {
+@@ -188,6 +194,10 @@ class StaticRunManyTerminalOutputLifeCycle {
      }
      printTaskTerminalOutput(task, taskStatus, terminalOutput) {
          const args = (0, utils_1.getPrintableCommandArgsForTask)(task);
@@ -62,10 +63,10 @@ index a389729..5e8fee2 100644
              // A stopped task was killed part way through; under --verbose or
              // --output-style=static its partial output is shown, which is what
 diff --git a/node_modules/nx/dist/src/tasks-runner/run-command.js b/node_modules/nx/dist/src/tasks-runner/run-command.js
-index f558680..34b7029 100644
+index 448b4dd..ec8f2c2 100644
 --- a/node_modules/nx/dist/src/tasks-runner/run-command.js
 +++ b/node_modules/nx/dist/src/tasks-runner/run-command.js
-@@ -437,7 +437,9 @@ async function runTasksForCommand(taskSelection, currentProjectGraph, { nxJson }
+@@ -438,7 +438,9 @@ async function runTasksForCommand(taskSelection, currentProjectGraph, { nxJson }
          // Print the report once, on success or failure (restoreTerminal has run in both
          // paths). No-ops if a multi-task TUI run already delivered it via the popup; its own
          // try/catch means it never masks `e`.
@@ -77,7 +78,7 @@ index f558680..34b7029 100644
  }
  async function printConfigureAiAgentsDisclaimer() {
 diff --git a/node_modules/nx/dist/src/utils/output.js b/node_modules/nx/dist/src/utils/output.js
-index 600359d..1ff4b82 100644
+index 12f82be..46a07f0 100644
 --- a/node_modules/nx/dist/src/utils/output.js
 +++ b/node_modules/nx/dist/src/utils/output.js
 @@ -360,17 +360,19 @@ class CLIOutput {
@@ -106,73 +107,3 @@ index 600359d..1ff4b82 100644
          this.writeToStream(output);
          if (grouped) {
              // GitHub only recognizes ::endgroup:: as a workflow command when it
-diff --git a/node_modules/nx/dist/src/utils/find-matching-projects.js b/node_modules/nx/dist/src/utils/find-matching-projects.js
---- a/node_modules/nx/dist/src/utils/find-matching-projects.js
-+++ b/node_modules/nx/dist/src/utils/find-matching-projects.js
-@@ -194,26 +194,20 @@
- exports.getMatchingStringsWithCache = (() => {
-     // Map< Pattern, Map< Item, Result >>
-     const minimatchCache = new Map();
--    const regexCache = new Map();
-+    const matcherCache = new Map();
-     return (pattern, items) => {
-         if (!minimatchCache.has(pattern)) {
-             minimatchCache.set(pattern, new Map());
-         }
-         const patternCache = minimatchCache.get(pattern);
--        if (!regexCache.has(pattern)) {
--            const regex = minimatch_1.minimatch.makeRe(pattern, { dot: true });
--            if (regex) {
--                regexCache.set(pattern, regex);
--            }
--            else {
--                throw new Error('Invalid glob pattern ' + pattern);
--            }
--        }
--        const matcher = regexCache.get(pattern);
-+        if (!matcherCache.has(pattern)) {
-+            matcherCache.set(pattern, new minimatch_1.Minimatch(pattern, { dot: true }));
-+        }
-+        const matcher = matcherCache.get(pattern);
-         return items.filter((item) => {
-             let entry = patternCache.get(item);
-             if (entry === undefined || entry === null) {
--                entry = item === pattern ? true : matcher.test(item);
-+                entry = item === pattern ? true : matcher.match(item);
-                 patternCache.set(item, entry);
-             }
-             return entry;
-diff --git a/node_modules/nx/dist/src/command-line/release/utils/repository-git-tags.js b/node_modules/nx/dist/src/command-line/release/utils/repository-git-tags.js
---- a/node_modules/nx/dist/src/command-line/release/utils/repository-git-tags.js
-+++ b/node_modules/nx/dist/src/command-line/release/utils/repository-git-tags.js
-@@ -110,11 +110,7 @@
-             // Check if any glob pattern matches next
-             if (!alwaysCheckAllBranches) {
-                 alwaysCheckAllBranches = checkAllBranchesWhen.some((pattern) => {
--                    const r = minimatch_1.minimatch.makeRe(pattern, { dot: true });
--                    if (!r) {
--                        return false;
--                    }
--                    return r.test(currentBranch);
-+                    return (0, minimatch_1.minimatch)(currentBranch, pattern, { dot: true });
-                 });
-             }
-         }
-diff --git a/node_modules/nx/dist/src/generators/utils/glob.js b/node_modules/nx/dist/src/generators/utils/glob.js
---- a/node_modules/nx/dist/src/generators/utils/glob.js
-+++ b/node_modules/nx/dist/src/generators/utils/glob.js
-@@ -33,12 +33,9 @@
- function combineGlobResultsWithTree(tree, patterns, results) {
-     const matches = new Set(results);
-     const combinedGlob = (0, globs_1.combineGlobPatterns)(patterns);
--    const matcher = minimatch_1.minimatch.makeRe(combinedGlob);
--    if (!matcher) {
--        throw new Error('Invalid glob pattern: ' + combinedGlob);
--    }
-+    const matcher = new minimatch_1.Minimatch(combinedGlob);
-     for (const change of tree.listChanges()) {
--        if (change.type !== 'UPDATE' && matcher.test(change.path)) {
-+        if (change.type !== 'UPDATE' && matcher.match(change.path)) {
-             if (change.type === 'CREATE') {
-                 matches.add(change.path);
-             }

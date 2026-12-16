@@ -123,5 +123,8 @@
   },
   "tui": {
     "autoExit": true
+  },
+  "affected": {
+    "legacy": true
   }
 }
