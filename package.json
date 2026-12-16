@@ -27,7 +27,7 @@
     "vendor-sdk:hash": "node scripts/vendor-sdk-hash.js",
     "test:release-versioning": "node --test scripts/run-release-version-targets.test.js",
     "test:pre-commit:affected": "nx affected -t test --base=HEAD",
-    "test:ci": "nx affected -t test --base=$BASE_REF --configuration=ci --runInBand --maxWorkers=1 --forceExit",
+    "test:ci": "nx affected -t test --base=$BASE_REF --configuration=ci --runInBand --forceExit",
     "check:lint:ci": "nx affected -t check:lint:ci --base=$BASE_REF --verbose",
     "check:lint": "nx run-many -t check:lint --verbose",
     "check:size": "nx run-many -t check:size --verbose",

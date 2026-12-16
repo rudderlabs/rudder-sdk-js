@@ -6,37 +6,36 @@
   "tags": ["type:app", "scope:snippet"],
   "targets": {
     "test": {
-      "executor": "@nx/jest:jest",
-      "outputs": ["{workspaceRoot}/coverage/{projectRoot}"],
+      "executor": "nx:run-commands",
+      "outputs": [
+        "{projectRoot}/reports/coverage",
+        "{projectRoot}/reports/junit",
+        "{projectRoot}/reports/sonar"
+      ],
       "options": {
-        "jestConfig": "packages/loading-scripts/jest.config.mjs",
+        "command": "jest",
+        "config": "packages/loading-scripts/jest.config.mjs",
+        "coverage": false,
         "passWithNoTests": true,
-        "codeCoverage": false,
         "watchAll": false,
         "forceExit": true
       },
       "configurations": {
         "ci": {
-          "ci": true,
-          "codeCoverage": false
+          "ci": true
         }
       }
     },
     "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
+      "executor": "nx:run-commands",
+      "outputs": ["{projectRoot}/reports/eslint.json"],
       "options": {
-        "hasTypeAwareRules": true,
-        "lintFilePatterns": [
-          "packages/loading-scripts/src/**/*.{ts,js}",
-          "packages/loading-scripts/{package,project}.json"
-        ]
+        "command": "eslint 'packages/loading-scripts/src/**/*.{ts,js}' 'packages/loading-scripts/{package,project}.json'"
       },
       "configurations": {
         "ci": {
-          "force": true,
-          "outputFile": "packages/loading-scripts/reports/eslint.json",
-          "format": "json"
+          "format": "json",
+          "output-file": "packages/loading-scripts/reports/eslint.json"
         }
       }
     },
