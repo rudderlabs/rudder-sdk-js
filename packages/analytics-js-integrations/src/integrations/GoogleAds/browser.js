@@ -2,6 +2,7 @@
 /* eslint-disable class-methods-use-this */
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import {
   getHashFromArrayWithDuplicate,
   removeUndefinedAndNullValues,
@@ -51,6 +52,10 @@ class GoogleAds {
     this.allowIdentify = config.allowIdentify ?? false;
     const sanitizedSdkBaseUrl = removeTrailingSlashes(config.sdkBaseUrl);
     this.hasCustomerSdkBaseUrl = Boolean(sanitizedSdkBaseUrl);
+    this.sdkBaseUrlIntegrity =
+      this.hasCustomerSdkBaseUrl && isValidSriValue(config.sdkBaseUrlIntegrity)
+        ? config.sdkBaseUrlIntegrity
+        : undefined;
     if (sanitizedSdkBaseUrl && !isValidURL(sanitizedSdkBaseUrl)) {
       throw new Error(`Invalid sdkBaseUrl: "${sanitizedSdkBaseUrl}"`);
     }
@@ -69,7 +74,7 @@ class GoogleAds {
 
   init() {
     const sourceUrl = `${this.sdkBaseUrl}?id=${this.conversionId}`;
-    loadNativeSdk(sourceUrl);
+    loadNativeSdk(sourceUrl, this.sdkBaseUrlIntegrity);
 
     // Additional Settings
 
@@ -112,7 +117,8 @@ class GoogleAds {
       return;
     }
     const hasEmail = traits.email;
-    const hasFullAddress = traits.firstName && traits.lastName && traits.postalCode && traits.country;
+    const hasFullAddress =
+      traits.firstName && traits.lastName && traits.postalCode && traits.country;
 
     if (!hasEmail && !hasFullAddress) {
       logger.error(

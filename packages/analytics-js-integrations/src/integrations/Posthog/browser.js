@@ -4,6 +4,7 @@
 import { getValue as get } from '@rudderstack/analytics-js-legacy-utilities/getValue';
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import { isDefinedAndNotNull, removeTrailingSlashes } from '../../utils/utils';
 import { getXhrHeaders, getPropertyBlackList, getDestinationOptions } from './utils';
 import { loadNativeSdk } from './nativeSdkLoader';
@@ -18,7 +19,13 @@ class Posthog {
     this.name = NAME;
     this.analytics = analytics;
     this.teamApiKey = config.teamApiKey;
-    this.yourInstance = removeTrailingSlashes(config.yourInstance) || 'https://app.posthog.com';
+    const customerInstance = removeTrailingSlashes(config.yourInstance);
+    this.hasCustomerInstance = Boolean(customerInstance);
+    this.yourInstance = customerInstance || 'https://app.posthog.com';
+    this.yourInstanceIntegrity =
+      this.hasCustomerInstance && isValidSriValue(config.yourInstanceIntegrity)
+        ? config.yourInstanceIntegrity
+        : undefined;
     this.autocapture = config.autocapture || false;
     this.capturePageView = config.capturePageView || false;
     this.disableSessionRecording = config.disableSessionRecording || false;
@@ -34,6 +41,10 @@ class Posthog {
       propagateEventsUntransformedOnError: this.propagateEventsUntransformedOnError,
       destinationId: this.destinationId,
     } = destinationInfo ?? {});
+  }
+
+  getVendorSdkPinSupport() {
+    return this.hasCustomerInstance ? 'customer' : 'none';
   }
 
   init() {
@@ -66,7 +77,7 @@ class Posthog {
       configObject.persistence = 'localStorage+cookie';
     }
 
-    posthog.init(this.teamApiKey, configObject);
+    posthog.init(this.teamApiKey, configObject, undefined, this.yourInstanceIntegrity);
   }
 
   isLoaded() {
