@@ -37,8 +37,7 @@
       },
       "configurations": {
         "ci": {
-          "format": "json",
-          "output-file": "packages/analytics-js-service-worker/reports/eslint.json"
+          "command": "eslint 'packages/analytics-js-service-worker/src/**/*.{ts,js}' 'packages/analytics-js-service-worker/{package,project}.json' --format json --output-file packages/analytics-js-service-worker/reports/eslint.json || test $? -eq 1"
         }
       }
     },

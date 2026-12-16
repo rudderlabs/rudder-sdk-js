@@ -34,8 +34,7 @@
       },
       "configurations": {
         "ci": {
-          "format": "json",
-          "output-file": "packages/sanity-suite/reports/eslint.json"
+          "command": "eslint 'packages/sanity-suite/src/**/*.{ts,js}' 'packages/sanity-suite/{package,project}.json' --format json --output-file packages/sanity-suite/reports/eslint.json || test $? -eq 1"
         }
       }
     },

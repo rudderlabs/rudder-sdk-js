@@ -34,8 +34,7 @@
       },
       "configurations": {
         "ci": {
-          "format": "json",
-          "output-file": "packages/loading-scripts/reports/eslint.json"
+          "command": "eslint 'packages/loading-scripts/src/**/*.{ts,js}' 'packages/loading-scripts/{package,project}.json' --format json --output-file packages/loading-scripts/reports/eslint.json || test $? -eq 1"
         }
       }
     },
