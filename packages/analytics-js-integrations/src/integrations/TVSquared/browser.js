@@ -35,6 +35,7 @@ class TVSquared {
       logger.error('Invalid Client ID');
       return;
     }
+    this.isInitialized = true;
 
     window._tvq = window._tvq || [];
     let url = document.location.protocol === 'https:' ? 'https://' : 'http://';
@@ -45,7 +46,8 @@ class TVSquared {
   }
 
   isLoaded() {
-    return !!(window._tvq && window._tvq.push !== Array.prototype.push);
+    // The tracker is page-global: a refused instance must not count another instance's tracker
+    return !!(this.isInitialized && window._tvq && window._tvq.push !== Array.prototype.push);
   }
 
   isReady() {

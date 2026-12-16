@@ -15,6 +15,8 @@ describe('Qualtrics init', () => {
   afterEach(() => {
     errorSpy.mockRestore();
     jest.clearAllMocks();
+    delete window._qsie;
+    delete window.QSI;
   });
 
   it('loads the Qualtrics script for a zone ID and brand ID', () => {
@@ -35,5 +37,14 @@ describe('Qualtrics init', () => {
 
     expect(loadNativeSdk).not.toHaveBeenCalled();
     expect(errorSpy.mock.calls[0][0]).toContain(error);
+  });
+
+  it('stays not ready for invalid IDs while another Qualtrics SDK is active', () => {
+    window._qsie = [];
+    window.QSI = { API: {} };
+    const qualtrics = new Qualtrics({ projectId: 'SV_abc123', brandId: 'brand' }, {});
+    qualtrics.init();
+
+    expect(qualtrics.isReady()).toBe(false);
   });
 });

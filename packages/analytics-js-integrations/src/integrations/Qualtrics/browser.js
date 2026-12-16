@@ -50,12 +50,14 @@ class Qualtrics {
       logger.error('Invalid Brand ID');
       return;
     }
+    this.isInitialized = true;
 
     loadNativeSdk(this.projectId, this.brandId);
   }
 
   isLoaded() {
-    return !!(window._qsie && window.QSI?.API);
+    // The SDK is page-global: a refused instance must not count another instance's SDK
+    return !!(this.isInitialized && window._qsie && window.QSI?.API);
   }
 
   isReady() {
