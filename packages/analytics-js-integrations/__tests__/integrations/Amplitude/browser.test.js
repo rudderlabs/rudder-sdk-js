@@ -688,11 +688,30 @@ describe('Amplitude', () => {
 
     beforeEach(() => {
       originalAmplitude = window.amplitude;
+      window.amplitude = undefined;
     });
 
     afterEach(() => {
+      document
+        .querySelectorAll(
+          `script[src="${AMPLITUDE_V1_SDK_URL}"], script[src="${AMPLITUDE_V2_SDK_URL}"]`,
+        )
+        .forEach(element => element.remove());
       window.amplitude = originalAmplitude;
     });
+
+    const initDestination = (sdkVersion, loadIntegration = true) => {
+      const amplitude = new Amplitude(
+        { ...destinationConfig, sdkVersion },
+        { ...analyticsInstance, loadIntegration },
+        destinationInfo,
+      );
+      if (!loadIntegration) {
+        window.amplitude = { init: jest.fn() };
+      }
+      amplitude.init();
+      return amplitude;
+    };
 
     const identifyWithUserId = (
       sdkVersion,
@@ -700,19 +719,15 @@ describe('Amplitude', () => {
       userId,
       { traits, loadIntegration = true } = {},
     ) => {
-      const amplitude = new Amplitude(
-        { ...destinationConfig, sdkVersion },
-        { ...analyticsInstance, loadIntegration },
-        destinationInfo,
-      );
-      window.amplitude = {
+      const amplitude = initDestination(sdkVersion, loadIntegration);
+      Object.assign(window.amplitude, {
         Identify: jest.fn(() => ({ set: jest.fn() })),
         getUserId: jest.fn(() => currentUserId),
         setUserId: jest.fn(),
         setSessionId: jest.fn(),
         setDeviceId: jest.fn(),
         identify: jest.fn(),
-      };
+      });
       amplitude.identify({ message: { userId, context: { traits } } });
       return window.amplitude;
     };
@@ -764,6 +779,53 @@ describe('Amplitude', () => {
     });
 
     it.each([
+      [2, 1],
+      [1, 2],
+      [1, 1],
+      [2, 2],
+    ])(
+      'should follow the loaded v%i SDK when a second destination requests v%i',
+      (first, second) => {
+        // Each destination can load a separate copy of the integration bundle.
+        jest.isolateModules(() => {
+          const FirstCopy = require('../../../src/integrations/Amplitude/browser').default;
+          new FirstCopy({ sdkVersion: first }, analyticsInstance).init();
+        });
+        const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const destination = initDestination(second);
+        log.mockRestore();
+        const sdk = window.amplitude;
+        sdk.getUserId = jest.fn(() => 'OLD_USER_ID');
+        sdk.setUserId = jest.fn();
+        sdk.setSessionId = jest.fn();
+        const setCurrency = jest.spyOn(sdk.Revenue.prototype, 'setCurrency');
+
+        destination.identify({ message: { userId: 'NEW_USER_ID', context: {} } });
+        destination.track({
+          message: { event: 'Order Completed', properties: { revenue: 15, $currency: 'EUR' } },
+        });
+
+        expect(sdk.setUserId).toHaveBeenCalledWith('NEW_USER_ID');
+        expect(sdk.setSessionId).toHaveBeenCalledTimes(first === 1 ? 1 : 0);
+        expect(setCurrency).toHaveBeenCalledTimes(first === 1 ? 1 : 0);
+      },
+    );
+
+    it('should stop applying v1 behavior if the page replaces the loaded SDK', () => {
+      const destination = initDestination(1);
+      window.amplitude = {
+        ...window.amplitude,
+        setUserId: jest.fn(),
+        setSessionId: jest.fn(),
+      };
+
+      destination.identify({ message: { userId: 'NEW_USER_ID', context: {} } });
+
+      expect(window.amplitude.setUserId).toHaveBeenCalledWith('NEW_USER_ID');
+      expect(window.amplitude.setSessionId).not.toHaveBeenCalled();
+    });
+
+    it.each([
       ['v1 with an explicit $currency', 1, true, { $currency: 'EUR' }, 'EUR'],
       ['v1 with only currency', 1, true, {}, undefined],
       ['a preloaded v1 SDK', 1, false, { $currency: 'EUR' }, undefined],
@@ -778,12 +840,12 @@ describe('Amplitude', () => {
           setRevenueType: jest.fn(),
           setCurrency: jest.fn(),
         };
-        window.amplitude = {
+        const amplitude = initDestination(sdkVersion, loadIntegration);
+        Object.assign(window.amplitude, {
           Revenue: jest.fn(() => revenue),
           track: jest.fn(),
           revenue: jest.fn(),
-        };
-        const amplitude = new Amplitude({ sdkVersion }, { ...analyticsInstance, loadIntegration });
+        });
         const properties = { revenue: 15, currency: 'USD', ...extra };
         amplitude.track({ message: { event: 'Order Completed', properties } });
 

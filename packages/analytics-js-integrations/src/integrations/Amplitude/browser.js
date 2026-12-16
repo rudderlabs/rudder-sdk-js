@@ -1,9 +1,9 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable class-methods-use-this */
-import { NAME, DISPLAY_NAME, AMPLITUDE_SDK_V1, AMPLITUDE_SDK_V2 } from './constants';
+import { NAME, DISPLAY_NAME, AMPLITUDE_SDK_V2 } from './constants';
 import { isDefinedAndNotNullAndNotEmpty } from '../../utils/commonUtils';
 import Logger from '../../utils/logger';
-import { loadNativeSdkV1, loadNativeSdkV2 } from './nativeSdkLoader';
+import { isPinnedV1Sdk, loadNativeSdkV1, loadNativeSdkV2 } from './nativeSdkLoader';
 import {
   getTraitsToSetOnce,
   getTraitsToIncrement,
@@ -73,9 +73,9 @@ class Amplitude {
     return 'full';
   }
 
-  // With loadIntegration disabled, the customer supplies the SDK and controls its version.
+  // Mixed configurations share one SDK, which can differ from this destination's version.
   get usesPinnedV1() {
-    return this.analytics.loadIntegration && this.sdkVersion === AMPLITUDE_SDK_V1;
+    return this.analytics.loadIntegration && isPinnedV1Sdk(window.amplitude);
   }
 
   init() {

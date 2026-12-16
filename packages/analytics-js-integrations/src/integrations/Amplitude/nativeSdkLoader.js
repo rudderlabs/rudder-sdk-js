@@ -1,5 +1,9 @@
 import { LOAD_ORIGIN } from '@rudderstack/analytics-js-legacy-utilities/constants';
 
+// Amplitude fills the first loader's stub in place, even across integration bundles.
+const PINNED_V1 = '__rudderstackAmplitudeV1';
+const isPinnedV1Sdk = sdk => sdk?.[PINNED_V1] === true;
+
 // Amplitude Browser SDK v1 loader — Amplitude's v1 docs snippet, plus the
 // RudderStack `data-loader` attribute and the Revenue.setCurrency proxy.
 // Amplitude's 1.14.0 snippet also queues
@@ -113,6 +117,8 @@ function loadNativeSdkV1(e, t) {
         return (n._iq[e] = { _q: [] }), i(n._iq[e]), n._iq[e];
       }),
       (e.amplitude = n);
+    // Keep the marker off enumerable SDK properties and copies of the global.
+    Object.defineProperty(n, PINNED_V1, { value: true });
   }
 }
 
@@ -232,4 +238,4 @@ function loadNativeSdkV2(e, t) {
   }
 }
 
-export { loadNativeSdkV1, loadNativeSdkV2 };
+export { isPinnedV1Sdk, loadNativeSdkV1, loadNativeSdkV2 };
