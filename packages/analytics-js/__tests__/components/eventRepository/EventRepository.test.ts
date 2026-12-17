@@ -465,6 +465,33 @@ describe('EventRepository', () => {
     },
   );
 
+  it('should not start the data plane events queue on the buffer timeout while pre-consent events are buffered', done => {
+    const eventRepository = new EventRepository(
+      mockPluginsManager,
+      defaultStoreManager,
+      defaultHttpClient,
+      defaultErrorHandler,
+      defaultLogger,
+    );
+
+    state.consents.preConsent.value = {
+      enabled: true,
+      events: {
+        delivery: 'buffer',
+      },
+    };
+
+    state.loadOptions.value.bufferDataPlaneEventsUntilReady = true;
+    state.loadOptions.value.dataPlaneEventsBufferTimeout = 500;
+
+    eventRepository.init();
+
+    setTimeout(() => {
+      expect(mockDataplaneEventsQueue.start).not.toHaveBeenCalled();
+      done();
+    }, state.loadOptions.value.dataPlaneEventsBufferTimeout + 50);
+  });
+
   describe('resume', () => {
     it('should resume events processing on resume', () => {
       const eventRepository = new EventRepository(
