@@ -44,6 +44,13 @@ describe('Destination utilities', () => {
     it('should classify a legacy destination that sends via the server as hybrid', () => {
       expect(isHybridModeDestination(destinations[3] as Destination)).toBe(true);
     });
+
+    it('should ignore the legacy flag when connectionMode is set', () => {
+      const destination = {
+        config: { connectionMode: 'device', useNativeSDKToSend: false },
+      } as unknown as Destination;
+      expect(isHybridModeDestination(destination)).toBe(false);
+    });
   });
 
   describe('getDestinationUserFriendlyId', () => {
