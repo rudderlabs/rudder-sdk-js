@@ -205,6 +205,38 @@ describe('Queue', () => {
     ]);
   });
 
+  it('should dispatch the buffered batch before the retained oversized event', () => {
+    const maxSize = 1024;
+    const processQueueCb = jest.fn().mockImplementation((item, done) => done());
+    queue = new RetryQueue(
+      'test',
+      { batch: { enabled: true, maxSize } },
+      processQueueCb,
+      defaultStoreManager,
+      undefined,
+      undefined,
+      items => JSON.stringify(items).length,
+    );
+    queue.schedule = schedule;
+    queue.start();
+
+    const first = { event: { type: 'track', event: 'test', properties: { test: 'value' } } };
+    const second = { event: { ...first.event, event: 'test2' } };
+    const oversized = {
+      event: { ...first.event, properties: { test: 'x'.repeat(maxSize + 1) } },
+    };
+
+    queue.addItem(first);
+    queue.addItem(second);
+    queue.addItem(oversized);
+
+    expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual([
+      [first, second],
+      [oversized],
+    ]);
+    expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([]);
+  });
+
   it('should flush queued batch events', () => {
     const batchQueue = new RetryQueue(
       'test',
