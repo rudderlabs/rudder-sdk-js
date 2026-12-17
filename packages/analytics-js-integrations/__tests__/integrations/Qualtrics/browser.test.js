@@ -39,6 +39,16 @@ describe('Qualtrics init', () => {
     expect(errorSpy.mock.calls[0][0]).toContain(error);
   });
 
+  it('becomes ready once the Qualtrics SDK is loaded', () => {
+    const qualtrics = new Qualtrics({ projectId: 'ZN_abcDEF123456789', brandId: 'brand' }, {});
+    qualtrics.init();
+
+    expect(qualtrics.isReady()).toBe(false);
+    window._qsie = [];
+    window.QSI = { API: {} };
+    expect(qualtrics.isReady()).toBe(true);
+  });
+
   it('stays not ready for invalid IDs while another Qualtrics SDK is active', () => {
     window._qsie = [];
     window.QSI = { API: {} };

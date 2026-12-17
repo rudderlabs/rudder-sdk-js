@@ -41,6 +41,15 @@ describe('TVSquared init', () => {
     expect(errorSpy.mock.calls[0][0]).toContain('Invalid Client ID');
   });
 
+  it('becomes ready once the TVSquared tracker replaces the command queue', () => {
+    const tvSquared = new TVSquared({ brandId: 'TV-12345678-1', clientId: '1234' }, {});
+    tvSquared.init();
+
+    expect(tvSquared.isReady()).toBe(false);
+    window._tvq = { push: jest.fn() };
+    expect(tvSquared.isReady()).toBe(true);
+  });
+
   it('stays not ready for an invalid client ID while another TVSquared tracker is active', () => {
     window._tvq = { push: jest.fn() };
     const tvSquared = new TVSquared({ brandId: 'TV-12345678-1', clientId: '@evil.example/' }, {});
