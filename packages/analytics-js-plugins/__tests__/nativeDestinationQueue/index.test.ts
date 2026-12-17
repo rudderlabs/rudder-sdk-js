@@ -52,7 +52,7 @@ import {
 import { filterDestinations } from '../../src/shared-chunks/deviceModeDestinations';
 import { RetryQueue } from '../../src/utilities/retryQueue/RetryQueue';
 import type { QueueProcessCallback, QueueProcessCallbackInfo } from '../../src/types/plugins';
-import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import type { RSAEvent, RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 
 const mockGetNormalizedQueueOptions = getNormalizedQueueOptions as jest.MockedFunction<
   typeof getNormalizedQueueOptions
@@ -334,6 +334,56 @@ describe('NativeDestinationQueue Plugin', () => {
         mockDmtQueue,
         sampleEvent,
         [mockDestinations[1]],
+        mockErrorHandler,
+        mockLogger,
+      );
+      expect(mockDone).toHaveBeenCalledWith(null);
+    });
+
+    it('should isolate destination mutations from other destinations and transformation', () => {
+      const mockDone = jest.fn();
+      const originalProperties = { test: 'value' };
+      const queuedEvent = { ...sampleEvent, properties: { ...originalProperties } };
+      const mutateTrack = jest.fn(({ message }: RSAEvent) => {
+        message.properties!.added = 'destination-only';
+        delete message.properties!.test;
+      });
+      const receiveTrack = jest.fn();
+      const firstDestination = {
+        ...mockDestinations[0]!,
+        integration: { track: mutateTrack } as unknown as Destination['integration'],
+      };
+      const secondDestination = {
+        ...mockDestinations[0]!,
+        id: 'dest3',
+        userFriendlyId: 'GA4___dest3',
+        integration: { track: receiveTrack } as unknown as Destination['integration'],
+      };
+      const transformationDestination = mockDestinations[1]!;
+      mockState.nativeDestinations.initializedDestinations.value = [
+        firstDestination,
+        secondDestination,
+        transformationDestination,
+      ];
+      const { sendEventToDestination: actualSend } = jest.requireActual<
+        typeof import('../../src/nativeDestinationQueue/utilities')
+      >('../../src/nativeDestinationQueue/utilities');
+      mockSendEventToDestination
+        .mockImplementationOnce(actualSend)
+        .mockImplementationOnce(actualSend);
+
+      queueProcessCallback(queuedEvent, mockDone, queueProcessCallbackInfo);
+
+      const originalEvent = { ...sampleEvent, properties: originalProperties };
+      expect(mutateTrack).toHaveBeenCalledTimes(1);
+      expect(queuedEvent).toEqual(originalEvent);
+      expect(receiveTrack).toHaveBeenCalledWith({ message: originalEvent });
+      expect(mockPluginsManager.invokeSingle).toHaveBeenCalledWith(
+        'transformEvent.enqueue',
+        mockState,
+        mockDmtQueue,
+        originalEvent,
+        [transformationDestination],
         mockErrorHandler,
         mockLogger,
       );

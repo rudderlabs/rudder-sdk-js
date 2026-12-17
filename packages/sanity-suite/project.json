@@ -6,37 +6,35 @@
   "tags": ["type:app", "scope:sanity"],
   "targets": {
     "test": {
-      "executor": "@nx/jest:jest",
-      "outputs": ["{workspaceRoot}/coverage/{projectRoot}"],
+      "executor": "nx:run-commands",
+      "outputs": [
+        "{projectRoot}/reports/coverage",
+        "{projectRoot}/reports/junit",
+        "{projectRoot}/reports/sonar"
+      ],
       "options": {
-        "jestConfig": "packages/sanity-suite/jest.config.mjs",
+        "command": "jest",
+        "config": "packages/sanity-suite/jest.config.mjs",
+        "coverage": false,
         "passWithNoTests": true,
-        "codeCoverage": false,
         "watchAll": false,
         "forceExit": true
       },
       "configurations": {
         "ci": {
-          "ci": true,
-          "codeCoverage": false
+          "ci": true
         }
       }
     },
     "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
+      "executor": "nx:run-commands",
+      "outputs": ["{projectRoot}/reports/eslint.json"],
       "options": {
-        "hasTypeAwareRules": true,
-        "lintFilePatterns": [
-          "packages/sanity-suite/src/**/*.{ts,js}",
-          "packages/sanity-suite/{package,project}.json"
-        ]
+        "command": "eslint 'packages/sanity-suite/src/**/*.{ts,js}' 'packages/sanity-suite/{package,project}.json'"
       },
       "configurations": {
         "ci": {
-          "force": true,
-          "outputFile": "packages/sanity-suite/reports/eslint.json",
-          "format": "json"
+          "command": "eslint 'packages/sanity-suite/src/**/*.{ts,js}' 'packages/sanity-suite/{package,project}.json' --format json --output-file packages/sanity-suite/reports/eslint.json || test $? -eq 1"
         }
       }
     },

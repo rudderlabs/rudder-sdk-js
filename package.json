@@ -1,6 +1,6 @@
 {
   "name": "@rudderstack/analytics-js-monorepo",
-  "version": "3.130.0",
+  "version": "3.131.0",
   "private": true,
   "description": "Monorepo for RudderStack Analytics JS SDK",
   "workspaces": [
@@ -27,7 +27,7 @@
     "vendor-sdk:hash": "node scripts/vendor-sdk-hash.js",
     "test:release-versioning": "node --test scripts/run-release-version-targets.test.js",
     "test:pre-commit:affected": "nx affected -t test --base=HEAD",
-    "test:ci": "nx affected -t test --base=$BASE_REF --configuration=ci --runInBand --maxWorkers=1 --forceExit",
+    "test:ci": "nx affected -t test --base=$BASE_REF --configuration=ci --runInBand --forceExit",
     "check:lint:ci": "nx affected -t check:lint:ci --base=$BASE_REF --verbose",
     "check:lint": "nx run-many -t check:lint --verbose",
     "check:size": "nx run-many -t check:size --verbose",
@@ -112,11 +112,11 @@
     "@digitalroute/cz-conventional-changelog-for-jira": "8.0.1",
     "@eslint/js": "10.0.1",
     "@jscutlery/semver": "7.1.0",
-    "@nx/eslint": "23.3.0",
-    "@nx/eslint-plugin": "23.3.0",
-    "@nx/jest": "23.3.0",
-    "@nx/js": "23.3.0",
-    "@nx/workspace": "23.3.0",
+    "@nx/eslint": "24.1.1",
+    "@nx/eslint-plugin": "24.1.1",
+    "@nx/jest": "24.1.1",
+    "@nx/js": "24.1.1",
+    "@nx/workspace": "24.1.1",
     "@rollup/plugin-alias": "6.0.1",
     "@rollup/plugin-babel": "7.1.0",
     "@rollup/plugin-commonjs": "29.0.3",
@@ -147,7 +147,7 @@
     "eslint-import-resolver-node": "0.4.0",
     "eslint-import-resolver-typescript": "4.4.5",
     "eslint-plugin-compat": "7.0.2",
-    "eslint-plugin-import-x": "4.17.1",
+    "eslint-plugin-import-x": "4.18.1",
     "eslint-plugin-sonarjs": "4.2.2",
     "eslint-plugin-unicorn": "78.0.0",
     "http-server": "14.1.1",
@@ -165,7 +165,7 @@
     "madge": "8.0.0",
     "msw": "2.15.0",
     "npm-run-all": "4.1.5",
-    "nx": "23.3.0",
+    "nx": "24.1.1",
     "patch-package": "8.0.1",
     "prettier": "3.9.10",
     "publint": "0.3.25",
@@ -225,7 +225,8 @@
       "pacote": "21.5.1"
     },
     "follow-redirects": "1.16.2",
-    "glob@<14.0.6": "14.0.6"
+    "glob@<14.0.6": "14.0.6",
+    "minimatch@>=7 <11.0.10": "11.0.10"
   },
   "lint-staged": {
     "*.{json,js,md,ts}": "prettier --write"

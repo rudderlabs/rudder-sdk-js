@@ -8,6 +8,7 @@ import type { RSAEvent, RudderEvent } from '@rudderstack/analytics-js-common/typ
 import type { IErrorHandler } from '@rudderstack/analytics-js-common/types/ErrorHandler';
 import type { ILogger } from '@rudderstack/analytics-js-common/types/Logger';
 import type { Nullable } from '@rudderstack/analytics-js-common/types/Nullable';
+import { clone } from 'ramda';
 import type { RudderEventType } from '../types/plugins';
 import { DEFAULT_QUEUE_OPTIONS, NATIVE_DESTINATION_QUEUE_PLUGIN } from './constants';
 import { INTEGRATION_EVENT_FORWARDING_ERROR } from './logMessages';
@@ -72,7 +73,7 @@ const sendEventToDestination = (
   try {
     // Destinations expect the event to be wrapped under the `message` key
     const integrationEvent: RSAEvent = {
-      message: item,
+      message: clone(item),
     };
 
     dest.integration![methodName as keyof DeviceModeIntegrationEventAPIs]?.(integrationEvent);

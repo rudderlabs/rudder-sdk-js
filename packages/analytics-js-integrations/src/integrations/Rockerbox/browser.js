@@ -2,6 +2,7 @@
 /* eslint-disable class-methods-use-this */
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
+import { isValidSriValue } from '../../utils/isValidSriValue';
 import { getHashFromArray } from '../../utils/commonUtils';
 import { loadNativeSdk } from './nativeSdkLoader';
 
@@ -16,6 +17,10 @@ class Rockerbox {
     this.clientAuthId = config.clientAuthId;
     this.name = NAME;
     this.customDomain = config.customDomain;
+    this.customDomainIntegrity =
+      this.customDomain && isValidSriValue(config.customDomainIntegrity)
+        ? config.customDomainIntegrity
+        : undefined;
     this.enableCookieSync = config.enableCookieSync;
     this.eventsMap = config.eventsMap || [];
     this.connectionMode = config.connectionMode;
@@ -31,7 +36,12 @@ class Rockerbox {
   }
 
   init() {
-    loadNativeSdk(this.customDomain, this.enableCookieSync, this.clientAuthId);
+    loadNativeSdk(
+      this.customDomain,
+      this.enableCookieSync,
+      this.clientAuthId,
+      this.customDomainIntegrity,
+    );
   }
 
   isLoaded() {
@@ -39,7 +49,7 @@ class Rockerbox {
   }
 
   isReady() {
-    return !!window.RB;
+    return this.customDomainIntegrity ? this.isLoaded() : !!window.RB;
   }
 
   identify(rudderElement) {

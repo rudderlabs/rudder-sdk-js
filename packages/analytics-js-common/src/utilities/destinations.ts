@@ -10,15 +10,15 @@ import type { Destination } from '../types/Destination';
 const isNonCloudDestination = (destination: Destination): boolean =>
   Boolean(
     destination.config.connectionMode !== 'cloud' ||
-    destination.config.useNativeSDKToSend === true || // this is the older flag for hybrid mode destinations
+    destination.config.useNativeSDKToSend === true || // the legacy flag indicates device mode when true
     destination.config.useNativeSDK === true,
   );
 
+// The legacy flag only applies when connectionMode is absent
 const isHybridModeDestination = (destination: Destination): boolean =>
-  Boolean(
-    destination.config.connectionMode === 'hybrid' ||
-    destination.config.useNativeSDKToSend === true,
-  );
+  destination.config.connectionMode
+    ? destination.config.connectionMode === 'hybrid'
+    : destination.config.useNativeSDKToSend === false;
 
 /**
  * A function to filter and return non cloud mode destinations

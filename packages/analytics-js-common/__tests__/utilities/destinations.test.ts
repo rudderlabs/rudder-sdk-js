@@ -33,14 +33,23 @@ describe('Destination utilities', () => {
       const hybridDestination = isHybridModeDestination(destinations[0] as Destination);
       expect(hybridDestination).toBeTruthy();
 
-      const nativeDest = isHybridModeDestination(destinations[1] as Destination);
-      expect(nativeDest).toBeFalsy();
-
       const cloudDest = isHybridModeDestination(destinations[2] as Destination);
       expect(cloudDest).toBeFalsy();
+    });
 
-      const hybridDestination2 = isHybridModeDestination(destinations[3] as Destination);
-      expect(hybridDestination2).toBeTruthy();
+    it('should not classify a device destination that sends via the native SDK as hybrid', () => {
+      expect(isHybridModeDestination(destinations[1] as Destination)).toBe(false);
+    });
+
+    it('should classify a legacy destination that sends via the server as hybrid', () => {
+      expect(isHybridModeDestination(destinations[3] as Destination)).toBe(true);
+    });
+
+    it('should ignore the legacy flag when connectionMode is set', () => {
+      const destination = {
+        config: { connectionMode: 'device', useNativeSDKToSend: false },
+      } as unknown as Destination;
+      expect(isHybridModeDestination(destination)).toBe(false);
     });
   });
 
