@@ -5,6 +5,7 @@ import type {
   DestinationConfig,
 } from '@rudderstack/analytics-js-common/types/Destination';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import type { IntegrationOpts } from '@rudderstack/analytics-js-common/types/Integration';
 import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
 import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger';
 import { defaultHttpClient } from '../../../src/services/HttpClient';
@@ -91,6 +92,55 @@ describe('EventRepository', () => {
   beforeEach(() => {
     batch(() => {
       resetState();
+    });
+  });
+
+  describe('enqueue data plane integrations', () => {
+    const destinationName = 'Google Analytics 4 (GA4)';
+    const destinationData = { clientId: 'sdk-client', sessionId: 'sdk-session', sessionNumber: 1 };
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it.each<[string, IntegrationOpts, IntegrationOpts]>([
+      ['All is absent', {}, { [destinationName]: destinationData }],
+      ['All is true', { All: true }, { All: true, [destinationName]: destinationData }],
+      [
+        'the destination is enabled',
+        { All: false, [destinationName]: true },
+        { All: false, [destinationName]: destinationData },
+      ],
+      [
+        'the destination is disabled',
+        { All: false, [destinationName]: false },
+        { All: false, [destinationName]: false },
+      ],
+      [
+        'the event supplies destination data',
+        { All: false, [destinationName]: { clientId: 'event-client' } },
+        { All: false, [destinationName]: { ...destinationData, clientId: 'event-client' } },
+      ],
+      ['the destination is not named', { All: false, Braze: true }, { All: false, Braze: true }],
+      ['only All is false', { All: false }, { All: false }],
+    ])('enqueues the expected integrations when %s', (_, integrations, expected) => {
+      state.nativeDestinations.integrationsConfig.value = { [destinationName]: destinationData };
+      const eventRepository = new EventRepository(
+        mockPluginsManager,
+        defaultStoreManager,
+        defaultHttpClient,
+        defaultErrorHandler,
+        defaultLogger,
+      );
+      eventRepository.init();
+      const invokeSingleSpy = jest.spyOn(mockPluginsManager, 'invokeSingle');
+
+      eventRepository.enqueue({ ...testEvent, integrations });
+
+      const dataplaneEvent = invokeSingleSpy.mock.calls.find(
+        ([extensionPoint]) => extensionPoint === 'dataplaneEventsQueue.enqueue',
+      )?.[3];
+      expect(dataplaneEvent).toEqual({ ...testEvent, integrations: expected });
     });
   });
 
