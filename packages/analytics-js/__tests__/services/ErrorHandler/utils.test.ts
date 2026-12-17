@@ -600,6 +600,7 @@ describe('Error Reporting utilities', () => {
                 configUrl: 'https://api.rudderstack.com',
                 dataPlaneEventsBufferTimeout: 10000,
                 destinationsQueueOptions: {},
+                transformationQueueOptions: {},
                 integrations: {
                   All: true,
                 },

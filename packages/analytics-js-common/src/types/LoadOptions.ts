@@ -98,6 +98,14 @@ export type DestinationsQueueOpts = {
   maxItems?: number;
 };
 
+/**
+ * Represents the device-mode transformation queue options parameter in loadOptions type
+ */
+export type TransformationQueueOpts = {
+  // Options for batched transformation requests (opt-in, disabled by default)
+  batch?: BatchOpts;
+};
+
 export type OnLoadedCallback = (analytics: any) => void;
 
 export type DeliveryType = 'immediate' | 'buffer';
@@ -188,6 +196,7 @@ export type LoadOptions = {
   useBeacon?: boolean; // defaults to false.
   beaconQueueOptions?: BeaconQueueOpts;
   destinationsQueueOptions?: DestinationsQueueOpts;
+  transformationQueueOptions?: TransformationQueueOpts;
   anonymousIdOptions?: AnonymousIdOptions;
   setCookieDomain?: string; // defaults to current domain.
   sameSiteCookie?: CookieSameSite; // defaults to Lax.

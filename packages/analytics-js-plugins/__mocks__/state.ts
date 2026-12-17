@@ -107,6 +107,7 @@ const defaultStateValues: ApplicationState = {
     useBeacon: false,
     beaconQueueOptions: {},
     destinationsQueueOptions: {},
+    transformationQueueOptions: {},
     queueOptions: {},
     uaChTrackLevel: 'none',
     plugins: [],

@@ -20,6 +20,7 @@ describe('load API options', () => {
     useBeacon: false,
     beaconQueueOptions: {},
     destinationsQueueOptions: {},
+    transformationQueueOptions: {},
     queueOptions: {},
     uaChTrackLevel: 'none',
     plugins: [],
@@ -1104,6 +1105,43 @@ describe('load API options', () => {
       it.each(testCaseData)('$name', ({ input, expected }) => {
         expect(normalizeLoadOptions(defaultLoadOptions, input as Partial<LoadOptions>)).toEqual({
           ...expected,
+          plugins: defaultOptionalPluginsList,
+        });
+      });
+    });
+
+    describe('transformationQueueOptions', () => {
+      it.each([
+        ['number', 123],
+        ['boolean', true],
+        ['string', 'Invalid'],
+        ['array', ['rudderstack.com']],
+        ['function', () => {}],
+        ['symbol', Symbol('rudderstack.com')],
+        ['null', null],
+        ['undefined', undefined],
+      ])('should ignore transformationQueueOptions of type %s', (_type, value) => {
+        expect(
+          normalizeLoadOptions(defaultLoadOptions, {
+            transformationQueueOptions: value,
+          } as Partial<LoadOptions>),
+        ).toEqual({ ...defaultLoadOptions, plugins: defaultOptionalPluginsList });
+      });
+
+      it('should set transformationQueueOptions to the input value', () => {
+        const input = {
+          transformationQueueOptions: {
+            batch: { enabled: true, maxItems: 12, flushInterval: 1000 },
+            undefinedProperty: undefined,
+            nullProperty: null,
+          },
+        };
+
+        expect(normalizeLoadOptions(defaultLoadOptions, input)).toEqual({
+          ...defaultLoadOptions,
+          transformationQueueOptions: {
+            batch: { enabled: true, maxItems: 12, flushInterval: 1000 },
+          },
           plugins: defaultOptionalPluginsList,
         });
       });

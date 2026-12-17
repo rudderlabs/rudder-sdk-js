@@ -109,6 +109,10 @@ const normalizeLoadOptions = (
     normalizedLoadOpts.destinationsQueueOptions,
   );
 
+  normalizedLoadOpts.transformationQueueOptions = getNormalizedObjectValue(
+    normalizedLoadOpts.transformationQueueOptions,
+  );
+
   normalizedLoadOpts.queueOptions = getNormalizedObjectValue(normalizedLoadOpts.queueOptions);
 
   if (!isNumber(normalizedLoadOpts.dataPlaneEventsBufferTimeout)) {

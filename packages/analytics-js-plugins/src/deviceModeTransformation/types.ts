@@ -36,3 +36,6 @@ export type TransformedBatch = {
 export type TransformationResponsePayload = {
   transformedBatch: TransformedBatch[];
 };
+
+export type TransformationRetryQueueItemData =
+  TransformationQueueItemData | TransformationQueueItemData[];

@@ -26,6 +26,7 @@ const defaultLoadOptions: LoadOptions = {
   useBeacon: false,
   beaconQueueOptions: {},
   destinationsQueueOptions: {},
+  transformationQueueOptions: {},
   queueOptions: {},
   uaChTrackLevel: 'none',
   plugins: [],
