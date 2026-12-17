@@ -3,6 +3,7 @@ import { clone } from 'ramda';
 import { mergeDeepRight } from '@rudderstack/analytics-js-common/utilities/object';
 import type { ApplicationState } from '@rudderstack/analytics-js-common/types/ApplicationState';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import { getConsentManagementContext } from '../eventManager/utilities';
 
 /**
  * Filters and returns the user supplied integrations config that should take preference over the destination specific integrations config
@@ -46,4 +47,28 @@ const shouldBufferEventsForPreConsent = (state: ApplicationState): boolean =>
   state.consents.preConsent.value.enabled &&
   state.consents.preConsent.value.events?.delivery === 'buffer';
 
-export { getOverriddenIntegrationOptions, getFinalEvent, shouldBufferEventsForPreConsent };
+/**
+ * Replaces the consent data of the events in data plane queue items with the current consent data
+ * @param queueItems Data plane queue items
+ */
+const stampConsentOnQueueItems = (queueItems: { item: any }[]) => {
+  const consentManagement = getConsentManagementContext();
+
+  queueItems.forEach(queueItem => {
+    // A batch item holds the data of several events
+    const itemsData = Array.isArray(queueItem.item) ? queueItem.item : [queueItem.item];
+    itemsData.forEach(itemData => {
+      if (itemData?.event?.context?.consentManagement) {
+        // eslint-disable-next-line no-param-reassign
+        itemData.event.context.consentManagement = clone(consentManagement);
+      }
+    });
+  });
+};
+
+export {
+  getOverriddenIntegrationOptions,
+  getFinalEvent,
+  shouldBufferEventsForPreConsent,
+  stampConsentOnQueueItems,
+};

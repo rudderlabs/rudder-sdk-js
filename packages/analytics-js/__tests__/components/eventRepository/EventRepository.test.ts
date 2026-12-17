@@ -37,6 +37,9 @@ describe('EventRepository', () => {
     scheduleTimeoutActive: false,
     start: jest.fn(),
     clear: jest.fn(),
+    bufferPreConsent: jest.fn(),
+    savePreConsentDiscard: jest.fn(),
+    preConsentItemsUpdater: undefined as any,
   };
 
   const mockDMTEventsQueue = {
@@ -462,8 +465,47 @@ describe('EventRepository', () => {
       eventRepository.init();
 
       expect(mockDataplaneEventsQueue.start).not.toHaveBeenCalled();
+      expect(mockDataplaneEventsQueue.bufferPreConsent).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('should let the data plane events queue stamp the current consent data on the pre-consent events it reclaims', () => {
+    const eventRepository = new EventRepository(
+      mockPluginsManager,
+      defaultStoreManager,
+      defaultHttpClient,
+      defaultErrorHandler,
+      defaultLogger,
+    );
+    eventRepository.init();
+
+    state.consents.data.value = { allowedConsentIds: ['C0001'], deniedConsentIds: ['C0002'] };
+    state.consents.provider.value = 'oneTrust';
+    state.consents.resolutionStrategy.value = 'and';
+
+    const getPreConsentEventItem = () => ({
+      event: {
+        context: { consentManagement: { allowedConsentIds: [], deniedConsentIds: [] } },
+      },
+    });
+    const queueItems = [
+      { item: getPreConsentEventItem() },
+      { item: [getPreConsentEventItem(), getPreConsentEventItem()] },
+    ];
+
+    mockDataplaneEventsQueue.preConsentItemsUpdater(queueItems);
+
+    const expectedConsentManagement = {
+      allowedConsentIds: ['C0001'],
+      deniedConsentIds: ['C0002'],
+      provider: 'oneTrust',
+      resolutionStrategy: 'and',
+    };
+    expect(queueItems[0]!.item.event.context.consentManagement).toEqual(expectedConsentManagement);
+    (queueItems[1]!.item as any[]).forEach(itemData => {
+      expect(itemData.event.context.consentManagement).toEqual(expectedConsentManagement);
+    });
+  });
 
   it('should not start the data plane events queue on the buffer timeout while pre-consent events are buffered', done => {
     const eventRepository = new EventRepository(
@@ -505,6 +547,7 @@ describe('EventRepository', () => {
 
       eventRepository.resume();
       expect(mockDataplaneEventsQueue.start).toHaveBeenCalled();
+      expect(mockDataplaneEventsQueue.savePreConsentDiscard).toHaveBeenCalledWith(false);
     });
 
     it('should clear the events queue if discardPreConsentEvents is set to true', () => {
@@ -524,6 +567,12 @@ describe('EventRepository', () => {
 
       expect(mockDataplaneEventsQueue.clear).toHaveBeenCalled();
       expect(mockDestinationsEventsQueue.clear).toHaveBeenCalled();
+      // Saved before start() as the queue keeps it only while holding pre-consent events
+      expect(mockDataplaneEventsQueue.savePreConsentDiscard).toHaveBeenCalledWith(true);
+      const startCallOrder = mockDataplaneEventsQueue.start.mock.invocationCallOrder;
+      expect(
+        mockDataplaneEventsQueue.savePreConsentDiscard.mock.invocationCallOrder[0],
+      ).toBeLessThan(startCallOrder[startCallOrder.length - 1] as number);
     });
   });
 });
