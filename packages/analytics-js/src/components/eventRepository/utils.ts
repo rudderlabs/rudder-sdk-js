@@ -1,5 +1,5 @@
 import type { IntegrationOpts } from '@rudderstack/analytics-js-common/types/Integration';
-import { clone } from 'ramda';
+import { clone, has, pick } from 'ramda';
 import { mergeDeepRight } from '@rudderstack/analytics-js-common/utilities/object';
 import type { ApplicationState } from '@rudderstack/analytics-js-common/types/ApplicationState';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
@@ -32,7 +32,14 @@ const getFinalEvent = (event: RudderEvent, state: ApplicationState) => {
   const finalEvent = clone(event);
   // Merge the destination specific integrations config with the event's integrations config
   // In general, the preference is given to the event's integrations config
-  const destinationsIntgConfig = state.nativeDestinations.integrationsConfig.value;
+  const integrationsConfig = state.nativeDestinations.integrationsConfig.value;
+  const destinationsIntgConfig =
+    event.integrations.All === false
+      ? pick(
+          Object.keys(integrationsConfig).filter(name => has(name, event.integrations)),
+          integrationsConfig,
+        )
+      : integrationsConfig;
   const overriddenIntgOpts = getOverriddenIntegrationOptions(
     event.integrations,
     destinationsIntgConfig,

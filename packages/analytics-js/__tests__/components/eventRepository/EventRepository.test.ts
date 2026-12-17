@@ -5,10 +5,12 @@ import type {
   DestinationConfig,
 } from '@rudderstack/analytics-js-common/types/Destination';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import type { IntegrationOpts } from '@rudderstack/analytics-js-common/types/Integration';
 import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
 import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger';
 import { defaultHttpClient } from '../../../src/services/HttpClient';
 import { EventRepository } from '../../../src/components/eventRepository';
+import { getFinalEvent } from '../../../src/components/eventRepository/utils';
 import { state, resetState } from '../../../src/state';
 import { PluginsManager } from '../../../src/components/pluginsManager';
 import { defaultPluginEngine } from '../../../src/services/PluginEngine';
@@ -91,6 +93,36 @@ describe('EventRepository', () => {
   beforeEach(() => {
     batch(() => {
       resetState();
+    });
+  });
+
+  describe('getFinalEvent', () => {
+    const destinationName = 'Google Analytics 4 (GA4)';
+    const destinationData = { clientId: 'sdk-client', sessionId: 'sdk-session', sessionNumber: 1 };
+
+    it.each<[string, IntegrationOpts, IntegrationOpts]>([
+      ['All is absent', {}, { [destinationName]: destinationData }],
+      ['All is true', { All: true }, { All: true, [destinationName]: destinationData }],
+      [
+        'the destination is enabled',
+        { All: false, [destinationName]: true },
+        { All: false, [destinationName]: destinationData },
+      ],
+      [
+        'the destination is disabled',
+        { All: false, [destinationName]: false },
+        { All: false, [destinationName]: false },
+      ],
+      [
+        'the event supplies destination data',
+        { All: false, [destinationName]: { clientId: 'event-client' } },
+        { All: false, [destinationName]: { ...destinationData, clientId: 'event-client' } },
+      ],
+      ['the destination is not named', { All: false, Braze: true }, { All: false, Braze: true }],
+    ])('should produce the expected integrations when %s', (_, integrations, expected) => {
+      state.nativeDestinations.integrationsConfig.value = { [destinationName]: destinationData };
+
+      expect(getFinalEvent({ ...testEvent, integrations }, state).integrations).toEqual(expected);
     });
   });
 
