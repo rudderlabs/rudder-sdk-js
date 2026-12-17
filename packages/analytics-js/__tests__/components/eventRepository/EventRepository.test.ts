@@ -10,7 +10,6 @@ import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/
 import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger';
 import { defaultHttpClient } from '../../../src/services/HttpClient';
 import { EventRepository } from '../../../src/components/eventRepository';
-import { getFinalEvent } from '../../../src/components/eventRepository/utils';
 import { state, resetState } from '../../../src/state';
 import { PluginsManager } from '../../../src/components/pluginsManager';
 import { defaultPluginEngine } from '../../../src/services/PluginEngine';
@@ -96,9 +95,13 @@ describe('EventRepository', () => {
     });
   });
 
-  describe('getFinalEvent', () => {
+  describe('enqueue data plane integrations', () => {
     const destinationName = 'Google Analytics 4 (GA4)';
     const destinationData = { clientId: 'sdk-client', sessionId: 'sdk-session', sessionNumber: 1 };
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
 
     it.each<[string, IntegrationOpts, IntegrationOpts]>([
       ['All is absent', {}, { [destinationName]: destinationData }],
@@ -119,10 +122,25 @@ describe('EventRepository', () => {
         { All: false, [destinationName]: { ...destinationData, clientId: 'event-client' } },
       ],
       ['the destination is not named', { All: false, Braze: true }, { All: false, Braze: true }],
-    ])('should produce the expected integrations when %s', (_, integrations, expected) => {
+      ['only All is false', { All: false }, { All: false }],
+    ])('enqueues the expected integrations when %s', (_, integrations, expected) => {
       state.nativeDestinations.integrationsConfig.value = { [destinationName]: destinationData };
+      const eventRepository = new EventRepository(
+        mockPluginsManager,
+        defaultStoreManager,
+        defaultHttpClient,
+        defaultErrorHandler,
+        defaultLogger,
+      );
+      eventRepository.init();
+      const invokeSingleSpy = jest.spyOn(mockPluginsManager, 'invokeSingle');
 
-      expect(getFinalEvent({ ...testEvent, integrations }, state).integrations).toEqual(expected);
+      eventRepository.enqueue({ ...testEvent, integrations });
+
+      const dataplaneEvent = invokeSingleSpy.mock.calls.find(
+        ([extensionPoint]) => extensionPoint === 'dataplaneEventsQueue.enqueue',
+      )?.[3];
+      expect(dataplaneEvent).toEqual({ ...testEvent, integrations: expected });
     });
   });
 
