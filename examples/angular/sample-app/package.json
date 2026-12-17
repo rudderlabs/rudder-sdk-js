@@ -42,7 +42,8 @@
   },
   "overrides": {
     "http-proxy-middleware": "4.2.2",
+    "semver@>=7.0.0 <7.8.6": "7.8.6",
     "terser": "5.51.4",
-    "vite": "8.3.5"
+    "vite": "8.4.2"
   }
 }
