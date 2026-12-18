@@ -99,7 +99,7 @@ class Lotame {
         const value = map[key];
         const replaceKey = `{{${key}}}`;
         const regex = new RegExp(replaceKey, 'gi');
-        compiledUrl = compiledUrl.replace(regex, value);
+        compiledUrl = compiledUrl.replace(regex, encodeURIComponent(value));
       }
     });
     return compiledUrl;
