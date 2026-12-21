@@ -2,16 +2,9 @@
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
 import { LotameStorage } from './LotameStorage';
+import { encodeUrlValue } from '../../utils/encodeUrlValue';
 
 const logger = new Logger(DISPLAY_NAME);
-
-// encodeURIComponent throws on lone surrogates; send U+FFFD instead, as the browser would.
-const encodeUrlValue = value =>
-  encodeURIComponent(
-    `${value}`.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, surrogate =>
-      surrogate.length === 2 ? surrogate : '\uFFFD',
-    ),
-  );
 
 class Lotame {
   constructor(config, analytics, destinationInfo) {
