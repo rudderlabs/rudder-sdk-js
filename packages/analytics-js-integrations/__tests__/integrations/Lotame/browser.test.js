@@ -64,6 +64,14 @@ describe('Lotame device mode destination', () => {
       expect(url).toBe('https://example.com/?a=user_9182&b=user_9182&c=user_9182');
     });
 
+    it('fills a placeholder whose key matches an Object.prototype name', () => {
+      const url = compiledUrlFor('https://example.com/?p={{__PROTO__}}', [
+        { key: '__PROTO__', value: '42' },
+      ]);
+
+      expect(url).toBe('https://example.com/?p=42');
+    });
+
     it('keeps placeholders that have no value', () => {
       const url = compiledUrlFor('https://example.com/?d={{DEVICE_ID}}&u={{userId}}');
 

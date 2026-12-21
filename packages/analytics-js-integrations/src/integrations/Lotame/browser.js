@@ -95,7 +95,7 @@ class Lotame {
 
   compileUrl(map, url) {
     // Keys match placeholders literally and ignoring case; the first key wins, as before.
-    const values = {};
+    const values = Object.create(null);
     Object.keys(map).forEach(key => {
       const name = key.toLowerCase();
       if (!Object.prototype.hasOwnProperty.call(values, name)) {
