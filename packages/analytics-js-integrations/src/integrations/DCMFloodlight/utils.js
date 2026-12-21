@@ -23,6 +23,14 @@ const matchIdKey = 'properties.matchId';
 const getDestinationOptions = integrationsOptions =>
   integrationsOptions && (integrationsOptions[DISPLAY_NAME] || integrationsOptions[NAME]);
 
+// encodeURIComponent throws on lone surrogates; send U+FFFD instead, as the browser would.
+const encodeUrlValue = value =>
+  encodeURIComponent(
+    `${value}`.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, surrogate =>
+      surrogate.length === 2 ? surrogate : '\uFFFD',
+    ),
+  );
+
 /**
  * transform webapp dynamicForm custom floodlight variable
  * [
@@ -66,7 +74,7 @@ const transformCustomVariable = (customFloodlightVariable, message) => {
       }
       // supported data types are number and string
       if (isDefinedAndNotNull(itemValue) && typeof itemValue !== 'boolean') {
-        customVariable[`u${item.to.trim().replace(/u/g, '')}`] = itemValue;
+        customVariable[`u${item.to.trim().replace(/u/g, '')}`] = encodeUrlValue(itemValue);
       }
     }
   });
@@ -74,26 +82,24 @@ const transformCustomVariable = (customFloodlightVariable, message) => {
   return customVariable;
 };
 
-// encodeURIComponent throws on lone surrogates; send U+FFFD instead, as the browser would.
-const encodeUrlValue = value =>
-  encodeURIComponent(
-    `${value}`.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, surrogate =>
-      surrogate.length === 2 ? surrogate : '\uFFFD',
-    ),
-  );
-
 /**
  * @param {*} payload {"a":1,"b":"xyz"}
+ * @param {object} encodedCustomVariables Mapped custom variables, already URL-encoded
  * @returns a=1;b=xyz, with each value URL-encoded
  */
-const flattenPayload = payload => {
-  let rawPayload = '';
+const flattenPayload = (payload, encodedCustomVariables) => {
+  const params = [];
   Object.entries(payload).forEach(([key, value]) => {
     if (key && isDefinedNotNullNotEmpty(value)) {
-      rawPayload += `${key}=${encodeUrlValue(value)};`;
+      params.push(`${key}=${encodeUrlValue(value)}`);
     }
   });
-  return rawPayload.replace(/.$/, '');
+  Object.entries(encodedCustomVariables).forEach(([key, value]) => {
+    if (value !== '') {
+      params.push(`${key}=${value}`);
+    }
+  });
+  return params.join(';');
 };
 
 // valid flag should be provided [1|true] or [0|false]
@@ -349,7 +355,6 @@ const buildIframeTrackPayload = (message, salesTag, countingMethod, integrationO
 };
 
 export {
-  encodeUrlValue,
   mapFlagValue,
   flattenPayload,
   isValidCountingMethod,

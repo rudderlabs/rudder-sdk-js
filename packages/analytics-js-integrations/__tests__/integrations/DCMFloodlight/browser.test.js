@@ -482,6 +482,20 @@ describe('track', () => {
       );
     });
 
+    it.each([
+      ['whitespace', ' \t', ';u9=%20%09'],
+      ['NaN', NaN, ';u9=NaN'],
+      ['an empty object', {}, ';u9=%5Bobject%20Object%5D'],
+      ['zero', 0, ';u9=0'],
+      ['an array with a null entry', [null], ''],
+      ['an empty string', '', ''],
+      ['a boolean', false, ''],
+    ])('should preserve mapped variable inclusion for %s', (_, coupon, customParam) => {
+      expect(trackOrder({ orderId: 'ORD-1', revenue: 10, coupon })).toBe(
+        `${urlPrefix}ord=ORD-1;cost=10;qty=1${customParam}?`,
+      );
+    });
+
     it('should encode ; = ? and # so each value stays in its own parameter', () => {
       expect(
         trackOrder({ orderId: 'ORD-1;qty=5', revenue: 10, matchId: 'example.com/?ref=a#top' }),

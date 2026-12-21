@@ -6,7 +6,6 @@ import { NAME, GTAG, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
 import { removeUndefinedAndNullValues } from '../../utils/commonUtils';
 import {
-  encodeUrlValue,
   transformCustomVariable,
   flattenPayload,
   buildGtagTrackPayload,
@@ -198,16 +197,10 @@ class DCMFloodlight {
       this.analytics.loadOnlyIntegrations,
     );
 
-    // gtag has always received custom variables URL-encoded; keep that unchanged.
-    const encodedCustomVariables = {};
-    Object.entries(customFloodlightVariable).forEach(([key, value]) => {
-      encodedCustomVariables[key] = encodeUrlValue(value);
-    });
-
     eventSnippetPayload = {
       allow_custom_scripts: true,
       ...eventSnippetPayload,
-      ...encodedCustomVariables,
+      ...customFloodlightVariable,
       send_to: `DC-${this.advertiserId}/${groupTag}/${activityTag}+${countingMethod}`,
     };
 
@@ -226,20 +219,15 @@ class DCMFloodlight {
     activityTag,
     groupTag,
   ) {
-    let eventSnippetPayload = buildIframeTrackPayload(
+    const eventSnippetPayload = buildIframeTrackPayload(
       message,
       salesTag,
       countingMethod,
       this.analytics.loadOnlyIntegrations,
     );
 
-    eventSnippetPayload = {
-      ...eventSnippetPayload,
-      ...customFloodlightVariable,
-    };
-    eventSnippetPayload = removeUndefinedAndNullValues(eventSnippetPayload);
-    eventSnippetPayload = flattenPayload(eventSnippetPayload);
-    const src = `https://${this.advertiserId}.fls.doubleclick.net/activityi;src=${this.advertiserId};type=${groupTag};cat=${activityTag};${eventSnippetPayload}?`;
+    const params = flattenPayload(eventSnippetPayload, customFloodlightVariable);
+    const src = `https://${this.advertiserId}.fls.doubleclick.net/activityi;src=${this.advertiserId};type=${groupTag};cat=${activityTag};${params}?`;
     this.addIframe(src);
   }
 
