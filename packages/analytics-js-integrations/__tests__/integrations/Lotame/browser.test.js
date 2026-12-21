@@ -1,3 +1,4 @@
+import { Storage } from '@rudderstack/analytics-js-legacy-utilities/storage';
 import Lotame from '../../../src/integrations/Lotame/browser';
 
 const dspUrlTemplate =
@@ -20,6 +21,7 @@ const syncUrlFor = userId => {
 describe('Lotame device mode destination', () => {
   afterEach(() => {
     document.body.innerHTML = '';
+    Storage.removeItem('lt_synch_timestamp');
   });
 
   it('keeps the userId inside the partner_uid parameter', () => {
@@ -35,5 +37,64 @@ describe('Lotame device mode destination', () => {
 
     expect(url.searchParams.get('redirect')).toBeNull();
     expect(url.searchParams.get('partner_uid')).toBe(userId);
+  });
+
+  describe.each(['identify', 'page'])('%s', event => {
+    const truncatedUserId = 'acct-\uD83D\uDE00'.slice(0, 6);
+    const malformedMapping = '\uDE00\uD83D\uDE00\uD83D';
+
+    it.each([
+      {
+        field: 'user ID',
+        userId: truncatedUserId,
+        expectedUserId: 'acct-\uFFFD',
+      },
+      {
+        field: 'matched mapping',
+        userId: 'user_9182',
+        mapping: { key: 'account', value: malformedMapping },
+        expectedAccount: '\uFFFD\uD83D\uDE00\uFFFD',
+      },
+      {
+        field: 'unused mapping',
+        userId: 'user_9182',
+        mapping: { key: 'unused', value: malformedMapping },
+      },
+    ])(
+      'sends the requests and records sync with an unpaired surrogate in $field',
+      ({ userId, expectedUserId = userId, mapping, expectedAccount = null }) => {
+        const accountParam = mapping?.key === 'account' ? '&account={{account}}' : '';
+        const dspSettings = [
+          { dspUrlTemplate: `about:blank?partner_uid={{userId}}&ts={{random}}${accountParam}` },
+        ];
+        const bcpSettings = [{ bcpUrlTemplate: `about:blank?ts={{random}}${accountParam}` }];
+        const lotame = new Lotame(
+          {
+            dspUrlSettingsPixel: dspSettings,
+            dspUrlSettingsIframe: dspSettings,
+            bcpUrlSettingsPixel: bcpSettings,
+            bcpUrlSettingsIframe: bcpSettings,
+            mappings: mapping ? [mapping] : [],
+          },
+          analyticsInstance,
+          destinationInfo,
+        );
+
+        lotame[event]({ message: { userId } });
+
+        const expectedRequests = [[expectedUserId, expectedAccount]];
+        if (event === 'page') {
+          expectedRequests.unshift([null, expectedAccount]);
+        }
+        ['img', 'iframe'].forEach(tag => {
+          const requests = [...document.querySelectorAll(tag)].map(element => {
+            const { searchParams } = new URL(element.src);
+            return [searchParams.get('partner_uid'), searchParams.get('account')];
+          });
+          expect(requests).toStrictEqual(expectedRequests);
+        });
+        expect(lotame.storage.getLotameSynchTime()).toBeGreaterThan(0);
+      },
+    );
   });
 });

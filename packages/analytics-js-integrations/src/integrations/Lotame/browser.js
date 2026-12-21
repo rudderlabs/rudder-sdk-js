@@ -5,6 +5,14 @@ import { LotameStorage } from './LotameStorage';
 
 const logger = new Logger(DISPLAY_NAME);
 
+// encodeURIComponent throws on lone surrogates; send U+FFFD instead, as the browser would.
+const encodeUrlValue = value =>
+  encodeURIComponent(
+    `${value}`.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, surrogate =>
+      surrogate.length === 2 ? surrogate : '\uFFFD',
+    ),
+  );
+
 class Lotame {
   constructor(config, analytics, destinationInfo) {
     if (analytics.logLevel) {
@@ -99,7 +107,7 @@ class Lotame {
         const value = map[key];
         const replaceKey = `{{${key}}}`;
         const regex = new RegExp(replaceKey, 'gi');
-        compiledUrl = compiledUrl.replace(regex, encodeURIComponent(value));
+        compiledUrl = compiledUrl.replace(regex, encodeUrlValue(value));
       }
     });
     return compiledUrl;
