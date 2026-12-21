@@ -95,16 +95,17 @@ class Lotame {
 
   compileUrl(map, url) {
     // Keys match placeholders literally and ignoring case; the first key wins, as before.
+    // A null prototype makes `in` see only these keys, without Object.hasOwn (no polyfill).
     const values = Object.create(null);
     Object.keys(map).forEach(key => {
       const name = key.toLowerCase();
-      if (!Object.hasOwn(values, name)) {
+      if (!(name in values)) {
         values[name] = map[key];
       }
     });
     return url.replace(/\{\{([^{}]*)\}\}/g, (placeholder, key) => {
       const name = key.toLowerCase();
-      return Object.hasOwn(values, name) ? encodeUrlValue(values[name]) : placeholder;
+      return name in values ? encodeUrlValue(values[name]) : placeholder;
     });
   }
 

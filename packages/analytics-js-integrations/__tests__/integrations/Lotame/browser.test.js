@@ -73,9 +73,11 @@ describe('Lotame device mode destination', () => {
     });
 
     it('keeps placeholders that have no value', () => {
-      const url = compiledUrlFor('https://example.com/?d={{DEVICE_ID}}&u={{userId}}');
+      const url = compiledUrlFor(
+        'https://example.com/?d={{DEVICE_ID}}&c={{constructor}}&u={{userId}}',
+      );
 
-      expect(url).toBe('https://example.com/?d={{DEVICE_ID}}&u=user_9182');
+      expect(url).toBe('https://example.com/?d={{DEVICE_ID}}&c={{constructor}}&u=user_9182');
     });
   });
 
