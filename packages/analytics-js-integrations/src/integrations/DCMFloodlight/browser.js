@@ -6,6 +6,7 @@ import { NAME, GTAG, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
 import { removeUndefinedAndNullValues } from '../../utils/commonUtils';
 import {
+  encodeUrlValue,
   transformCustomVariable,
   flattenPayload,
   buildGtagTrackPayload,
@@ -200,7 +201,7 @@ class DCMFloodlight {
     // gtag has always received custom variables URL-encoded; keep that unchanged.
     const encodedCustomVariables = {};
     Object.entries(customFloodlightVariable).forEach(([key, value]) => {
-      encodedCustomVariables[key] = encodeURIComponent(value);
+      encodedCustomVariables[key] = encodeUrlValue(value);
     });
 
     eventSnippetPayload = {

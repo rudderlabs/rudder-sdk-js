@@ -349,6 +349,7 @@ const buildIframeTrackPayload = (message, salesTag, countingMethod, integrationO
 };
 
 export {
+  encodeUrlValue,
   mapFlagValue,
   flattenPayload,
   isValidCountingMethod,

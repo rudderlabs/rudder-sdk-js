@@ -510,6 +510,20 @@ describe('track', () => {
     });
     expect(window.gtag.mock.calls[0][2].u1).toBe('a%20b%3Bc');
   });
+
+  it('should send a lone surrogate in a gtag custom variable as U+FFFD', () => {
+    dcmFloodlight = new DCMFloodlight(config, { loglevel: 'debug' });
+    dcmFloodlight.init();
+    window.gtag = jest.fn();
+    dcmFloodlight.track({
+      message: {
+        type: 'track',
+        event: 'testEvent',
+        properties: { RudderstackProperty1: 'a\uD800' },
+      },
+    });
+    expect(window.gtag.mock.calls[0][2].u1).toBe('a%EF%BF%BD');
+  });
 });
 
 describe('page', () => {
