@@ -98,15 +98,13 @@ class Lotame {
     const values = Object.create(null);
     Object.keys(map).forEach(key => {
       const name = key.toLowerCase();
-      if (!Object.prototype.hasOwnProperty.call(values, name)) {
+      if (!Object.hasOwn(values, name)) {
         values[name] = map[key];
       }
     });
     return url.replace(/\{\{([^{}]*)\}\}/g, (placeholder, key) => {
       const name = key.toLowerCase();
-      return Object.prototype.hasOwnProperty.call(values, name)
-        ? encodeUrlValue(values[name])
-        : placeholder;
+      return Object.hasOwn(values, name) ? encodeUrlValue(values[name]) : placeholder;
     });
   }
 
