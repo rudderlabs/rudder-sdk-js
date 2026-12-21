@@ -31,8 +31,8 @@ describe('Lotame device mode destination', () => {
     expect([...url.searchParams.keys()]).toStrictEqual(['partner_uid', 'ts']);
   });
 
-  it('does not let a userId inject additional query parameters', () => {
-    const userId = '9182&redirect=https://attacker.example/collect';
+  it('keeps URL characters in the userId inside the partner_uid parameter', () => {
+    const userId = '9182&redirect=https://example.com/collect';
     const url = syncUrlFor(userId);
 
     expect(url.searchParams.get('redirect')).toBeNull();
