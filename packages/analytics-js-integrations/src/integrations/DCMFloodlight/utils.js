@@ -8,6 +8,7 @@ import {
   isDefinedNotNullNotEmpty,
   removeUndefinedAndNullValues,
 } from '../../utils/commonUtils';
+import { encodeUrlValue } from '../../utils/encodeUrlValue';
 
 const logger = new Logger(DISPLAY_NAME);
 const matchIdKey = 'properties.matchId';
@@ -66,7 +67,7 @@ const transformCustomVariable = (customFloodlightVariable, message) => {
       }
       // supported data types are number and string
       if (isDefinedAndNotNull(itemValue) && typeof itemValue !== 'boolean') {
-        customVariable[`u${item.to.trim().replace(/u/g, '')}`] = encodeURIComponent(itemValue);
+        customVariable[`u${item.to.trim().split('u').join('')}`] = encodeUrlValue(itemValue);
       }
     }
   });
@@ -76,16 +77,22 @@ const transformCustomVariable = (customFloodlightVariable, message) => {
 
 /**
  * @param {*} payload {"a":1,"b":"xyz"}
- * @returns a=1;b=xyz
+ * @param {object} encodedCustomVariables Mapped custom variables, already URL-encoded
+ * @returns a=1;b=xyz, with each value URL-encoded
  */
-const flattenPayload = payload => {
-  let rawPayload = '';
+const flattenPayload = (payload, encodedCustomVariables) => {
+  const params = [];
   Object.entries(payload).forEach(([key, value]) => {
     if (key && isDefinedNotNullNotEmpty(value)) {
-      rawPayload += `${key}=${value};`;
+      params.push(`${key}=${encodeUrlValue(value)}`);
     }
   });
-  return rawPayload.replace(/.$/, '');
+  Object.entries(encodedCustomVariables).forEach(([key, value]) => {
+    if (value !== '') {
+      params.push(`${key}=${value}`);
+    }
+  });
+  return params.join(';');
 };
 
 // valid flag should be provided [1|true] or [0|false]

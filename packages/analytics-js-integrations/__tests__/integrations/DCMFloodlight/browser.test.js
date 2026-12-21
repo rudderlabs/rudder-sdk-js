@@ -449,6 +449,95 @@ describe('track', () => {
     const iframes = document.getElementsByTagName('iframe');
     expect(iframes[iframes.length - 1].src).toContain(';type=conv01;cat=signu00;');
   });
+
+  describe('iframe tag URL encoding', () => {
+    const salesConfig = {
+      ...config,
+      tagFormat: 'iframeTag',
+      conversionEvents: [
+        {
+          eventName: 'Order Completed',
+          floodlightActivityTag: 'sale01',
+          floodlightGroupTag: 'sales01',
+          floodlightCountingMethod: 'transactions',
+          salesTag: true,
+          customVariables: [{ from: 'coupon', to: '9' }],
+        },
+      ],
+    };
+    const urlPrefix =
+      'https://00000000.fls.doubleclick.net/activityi;src=00000000;type=sales01;cat=sale01;';
+
+    const trackOrder = properties => {
+      dcmFloodlight = new DCMFloodlight(salesConfig, { loglevel: 'debug' });
+      dcmFloodlight.init();
+      dcmFloodlight.track({ message: { type: 'track', event: 'Order Completed', properties } });
+      const iframes = document.getElementsByTagName('iframe');
+      return iframes[iframes.length - 1].src;
+    };
+
+    it('should encode each value once', () => {
+      expect(trackOrder({ orderId: 'A&B/1', revenue: 12.5, coupon: 'spring sale' })).toBe(
+        `${urlPrefix}ord=A%26B%2F1;cost=12.5;qty=1;u9=spring%20sale?`,
+      );
+    });
+
+    it.each([
+      ['whitespace', ' \t', ';u9=%20%09'],
+      ['NaN', NaN, ';u9=NaN'],
+      ['an empty object', {}, ';u9=%5Bobject%20Object%5D'],
+      ['zero', 0, ';u9=0'],
+      ['an array with a null entry', [null], ''],
+      ['an empty string', '', ''],
+      ['a boolean', false, ''],
+    ])('should preserve mapped variable inclusion for %s', (_, coupon, customParam) => {
+      expect(trackOrder({ orderId: 'ORD-1', revenue: 10, coupon })).toBe(
+        `${urlPrefix}ord=ORD-1;cost=10;qty=1${customParam}?`,
+      );
+    });
+
+    it('should encode ; = ? and # so each value stays in its own parameter', () => {
+      expect(
+        trackOrder({ orderId: 'ORD-1;qty=5', revenue: 10, matchId: 'example.com/?ref=a#top' }),
+      ).toBe(
+        `${urlPrefix}ord=ORD-1%3Bqty%3D5;cost=10;qty=1;match_id=example.com%2F%3Fref%3Da%23top?`,
+      );
+    });
+
+    it('should send a lone surrogate as U+FFFD', () => {
+      expect(trackOrder({ orderId: 'ORD\uD800', revenue: 1 })).toBe(
+        `${urlPrefix}ord=ORD%EF%BF%BD;cost=1;qty=1?`,
+      );
+    });
+  });
+
+  it('should keep sending custom variables to gtag URL-encoded', () => {
+    dcmFloodlight = new DCMFloodlight(config, { loglevel: 'debug' });
+    dcmFloodlight.init();
+    window.gtag = jest.fn();
+    dcmFloodlight.track({
+      message: {
+        type: 'track',
+        event: 'testEvent',
+        properties: { RudderstackProperty1: 'a b;c' },
+      },
+    });
+    expect(window.gtag.mock.calls[0][2].u1).toBe('a%20b%3Bc');
+  });
+
+  it('should send a lone surrogate in a gtag custom variable as U+FFFD', () => {
+    dcmFloodlight = new DCMFloodlight(config, { loglevel: 'debug' });
+    dcmFloodlight.init();
+    window.gtag = jest.fn();
+    dcmFloodlight.track({
+      message: {
+        type: 'track',
+        event: 'testEvent',
+        properties: { RudderstackProperty1: 'a\uD800' },
+      },
+    });
+    expect(window.gtag.mock.calls[0][2].u1).toBe('a%EF%BF%BD');
+  });
 });
 
 describe('page', () => {
