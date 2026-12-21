@@ -8,6 +8,7 @@ import {
   isDefinedNotNullNotEmpty,
   removeUndefinedAndNullValues,
 } from '../../utils/commonUtils';
+import { encodeUrlValue } from '../../utils/encodeUrlValue';
 
 const logger = new Logger(DISPLAY_NAME);
 const matchIdKey = 'properties.matchId';
@@ -22,14 +23,6 @@ const matchIdKey = 'properties.matchId';
  */
 const getDestinationOptions = integrationsOptions =>
   integrationsOptions && (integrationsOptions[DISPLAY_NAME] || integrationsOptions[NAME]);
-
-// encodeURIComponent throws on lone surrogates; send U+FFFD instead, as the browser would.
-const encodeUrlValue = value =>
-  encodeURIComponent(
-    `${value}`.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, surrogate =>
-      surrogate.length === 2 ? surrogate : '\uFFFD',
-    ),
-  );
 
 /**
  * transform webapp dynamicForm custom floodlight variable
@@ -74,7 +67,7 @@ const transformCustomVariable = (customFloodlightVariable, message) => {
       }
       // supported data types are number and string
       if (isDefinedAndNotNull(itemValue) && typeof itemValue !== 'boolean') {
-        customVariable[`u${item.to.trim().replace(/u/g, '')}`] = encodeUrlValue(itemValue);
+        customVariable[`u${item.to.trim().split('u').join('')}`] = encodeUrlValue(itemValue);
       }
     }
   });
