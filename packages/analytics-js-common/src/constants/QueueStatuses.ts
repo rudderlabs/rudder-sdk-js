@@ -5,6 +5,8 @@ const QueueStatuses = {
   RECLAIM_END: 'reclaimEnd',
   ACK: 'ack',
   BATCH_QUEUE: 'batchQueue',
+  // Refreshed instead of ACK while the queue holds events until consent
+  PRE_CONSENT_ACK: 'preConsentAck',
 };
 
 export { QueueStatuses };
