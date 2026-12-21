@@ -94,16 +94,20 @@ class Lotame {
   }
 
   compileUrl(map, url) {
-    let compiledUrl = url;
+    // Keys match placeholders literally and ignoring case; the first key wins, as before.
+    const values = {};
     Object.keys(map).forEach(key => {
-      if (Object.prototype.hasOwnProperty.call(map, key)) {
-        const value = map[key];
-        const replaceKey = `{{${key}}}`;
-        const regex = new RegExp(replaceKey, 'gi');
-        compiledUrl = compiledUrl.replace(regex, encodeUrlValue(value));
+      const name = key.toLowerCase();
+      if (!Object.prototype.hasOwnProperty.call(values, name)) {
+        values[name] = map[key];
       }
     });
-    return compiledUrl;
+    return url.replace(/\{\{([^{}]*)\}\}/g, (placeholder, key) => {
+      const name = key.toLowerCase();
+      return Object.prototype.hasOwnProperty.call(values, name)
+        ? encodeUrlValue(values[name])
+        : placeholder;
+    });
   }
 
   identify(rudderElement) {

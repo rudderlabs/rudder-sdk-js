@@ -39,6 +39,38 @@ describe('Lotame device mode destination', () => {
     expect(url.searchParams.get('partner_uid')).toBe(userId);
   });
 
+  describe('placeholders', () => {
+    const compiledUrlFor = (dspUrlTemplate, mappings = []) => {
+      const lotame = new Lotame(
+        { dspUrlSettingsPixel: [{ dspUrlTemplate }], mappings },
+        analyticsInstance,
+        destinationInfo,
+      );
+      lotame.identify({ message: { userId: 'user_9182' } });
+      return document.querySelector('img').getAttribute('src');
+    };
+
+    it('matches a dotted mapping key only literally', () => {
+      const url = compiledUrlFor('https://example.com/?a={{account.id}}&b={{accountXid}}', [
+        { key: 'account.id', value: '42' },
+      ]);
+
+      expect(url).toBe('https://example.com/?a=42&b={{accountXid}}');
+    });
+
+    it('fills repeated placeholders regardless of case', () => {
+      const url = compiledUrlFor('https://example.com/?a={{userId}}&b={{USERID}}&c={{userid}}');
+
+      expect(url).toBe('https://example.com/?a=user_9182&b=user_9182&c=user_9182');
+    });
+
+    it('keeps placeholders that have no value', () => {
+      const url = compiledUrlFor('https://example.com/?d={{DEVICE_ID}}&u={{userId}}');
+
+      expect(url).toBe('https://example.com/?d={{DEVICE_ID}}&u=user_9182');
+    });
+  });
+
   describe.each(['identify', 'page'])('%s', event => {
     const truncatedUserId = 'acct-\uD83D\uDE00'.slice(0, 6);
     const malformedMapping = '\uDE00\uD83D\uDE00\uD83D';
