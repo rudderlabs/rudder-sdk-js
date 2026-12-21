@@ -2,6 +2,7 @@
 import { NAME, DISPLAY_NAME } from './constants';
 import Logger from '../../utils/logger';
 import { LotameStorage } from './LotameStorage';
+import { encodeUrlValue } from '../../utils/encodeUrlValue';
 
 const logger = new Logger(DISPLAY_NAME);
 
@@ -93,16 +94,19 @@ class Lotame {
   }
 
   compileUrl(map, url) {
-    let compiledUrl = url;
+    // Keys match placeholders literally and ignoring case; the first key wins, as before.
+    // A null prototype makes `in` see only these keys, without Object.hasOwn (no polyfill).
+    const values = Object.create(null);
     Object.keys(map).forEach(key => {
-      if (Object.prototype.hasOwnProperty.call(map, key)) {
-        const value = map[key];
-        const replaceKey = `{{${key}}}`;
-        const regex = new RegExp(replaceKey, 'gi');
-        compiledUrl = compiledUrl.replace(regex, value);
+      const name = key.toLowerCase();
+      if (!(name in values)) {
+        values[name] = map[key];
       }
     });
-    return compiledUrl;
+    return url.replace(/\{\{([^{}]*)\}\}/g, (placeholder, key) => {
+      const name = key.toLowerCase();
+      return name in values ? encodeUrlValue(values[name]) : placeholder;
+    });
   }
 
   identify(rudderElement) {
