@@ -197,10 +197,16 @@ class DCMFloodlight {
       this.analytics.loadOnlyIntegrations,
     );
 
+    // gtag has always received custom variables URL-encoded; keep that unchanged.
+    const encodedCustomVariables = {};
+    Object.entries(customFloodlightVariable).forEach(([key, value]) => {
+      encodedCustomVariables[key] = encodeURIComponent(value);
+    });
+
     eventSnippetPayload = {
       allow_custom_scripts: true,
       ...eventSnippetPayload,
-      ...customFloodlightVariable,
+      ...encodedCustomVariables,
       send_to: `DC-${this.advertiserId}/${groupTag}/${activityTag}+${countingMethod}`,
     };
 

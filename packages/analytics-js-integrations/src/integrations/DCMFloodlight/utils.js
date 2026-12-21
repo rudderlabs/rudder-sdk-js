@@ -66,7 +66,7 @@ const transformCustomVariable = (customFloodlightVariable, message) => {
       }
       // supported data types are number and string
       if (isDefinedAndNotNull(itemValue) && typeof itemValue !== 'boolean') {
-        customVariable[`u${item.to.trim().replace(/u/g, '')}`] = encodeURIComponent(itemValue);
+        customVariable[`u${item.to.trim().replace(/u/g, '')}`] = itemValue;
       }
     }
   });
@@ -74,15 +74,23 @@ const transformCustomVariable = (customFloodlightVariable, message) => {
   return customVariable;
 };
 
+// encodeURIComponent throws on lone surrogates; send U+FFFD instead, as the browser would.
+const encodeUrlValue = value =>
+  encodeURIComponent(
+    `${value}`.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, surrogate =>
+      surrogate.length === 2 ? surrogate : '\uFFFD',
+    ),
+  );
+
 /**
  * @param {*} payload {"a":1,"b":"xyz"}
- * @returns a=1;b=xyz
+ * @returns a=1;b=xyz, with each value URL-encoded
  */
 const flattenPayload = payload => {
   let rawPayload = '';
   Object.entries(payload).forEach(([key, value]) => {
     if (key && isDefinedNotNullNotEmpty(value)) {
-      rawPayload += `${key}=${value};`;
+      rawPayload += `${key}=${encodeUrlValue(value)};`;
     }
   });
   return rawPayload.replace(/.$/, '');
