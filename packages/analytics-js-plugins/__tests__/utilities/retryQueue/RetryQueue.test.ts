@@ -278,16 +278,34 @@ describe('Queue', () => {
     const getItems = (batchQueue: RetryQueue, name: string) =>
       (batchQueue.getStorageEntry(name) as QueueItem<QueueItemData>[]).map(({ item }) => item);
 
-    it('should close the current batch when the identifier changes', () => {
+    it('should split the items by identifier when the batch criteria is met', () => {
       const batchQueue = createBatchQueue();
 
       batchQueue.addItem('a', 'visitor-1');
-      batchQueue.addItem('b', 'visitor-1');
-      // The identifier takes precedence over the length criteria, which is also met here
+      batchQueue.addItem('b', 'visitor-2');
+      expect(getItems(batchQueue, 'queue')).toEqual([]);
+
+      batchQueue.addItem('c', 'visitor-1');
+
+      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'c'], ['b']]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual([]);
+    });
+
+    it('should mark only the batches with all reclaimed items as reclaimed', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.enqueue({
+        ...batchQueue.genQueueItem('a'),
+        identifier: 'visitor-1',
+        reclaimed: true,
+      });
+      batchQueue.addItem('b', 'visitor-2');
       batchQueue.addItem('c', 'visitor-2');
 
-      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'b']]);
-      expect(getItems(batchQueue, 'batchQueue')).toEqual(['c']);
+      expect(batchQueue.getStorageEntry('queue')).toEqual([
+        expect.objectContaining({ item: ['a'], reclaimed: true }),
+        expect.not.objectContaining({ reclaimed: true }),
+      ]);
     });
 
     it('should not mix identifiers when failed items are batched again during a flush', () => {
@@ -319,12 +337,10 @@ describe('Queue', () => {
       const batchQueue = createBatchQueue();
 
       batchQueue.addItem('a');
-      batchQueue.addItem('b');
-      batchQueue.addItem('c', 'visitor-1');
-      batchQueue.addItem('d');
+      batchQueue.addItem('b', 'visitor-1');
+      batchQueue.addItem('c');
 
-      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'b'], ['c']]);
-      expect(getItems(batchQueue, 'batchQueue')).toEqual(['d']);
+      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'c'], ['b']]);
     });
 
     it('should retain the identifier when an in-progress item is taken over and retried', () => {

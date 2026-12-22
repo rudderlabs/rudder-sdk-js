@@ -346,7 +346,7 @@ describe('XhrQueue', () => {
     const eventsQueue = XhrQueue()?.dataplaneEventsQueue as ExtensionPoint;
     const queue = eventsQueue.init?.(state, defaultHttpClient, defaultStoreManager) as RetryQueue;
 
-    ['visitor-1', 'visitor-1', 'visitor-2'].forEach((anonymousId, index) => {
+    ['visitor-1', 'visitor-2', 'visitor-1'].forEach((anonymousId, index) => {
       eventsQueue.enqueue?.(state, queue, {
         type: 'track',
         anonymousId,
@@ -374,7 +374,7 @@ describe('XhrQueue', () => {
           {
             type: 'track',
             anonymousId: 'visitor-1',
-            messageId: 'message-1',
+            messageId: 'message-2',
             sentAt: 'sample_timestamp',
           },
         ],
@@ -385,7 +385,7 @@ describe('XhrQueue', () => {
           {
             type: 'track',
             anonymousId: 'visitor-2',
-            messageId: 'message-2',
+            messageId: 'message-1',
             sentAt: 'sample_timestamp',
           },
         ],

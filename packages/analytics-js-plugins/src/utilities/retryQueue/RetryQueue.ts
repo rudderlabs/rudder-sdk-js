@@ -52,6 +52,17 @@ import { DEFAULT_RETRY_REASON } from '../constants';
 
 const sortByTime = (a: QueueItem, b: QueueItem) => a.time - b.time;
 
+// A batch must only contain items with the same identifier
+const groupByIdentifier = (items: QueueItem[]): QueueItem[][] => {
+  const groups = new Map<string | undefined, QueueItem[]>();
+  items.forEach(queueItem => {
+    const group = groups.get(queueItem.identifier) ?? [];
+    group.push(queueItem);
+    groups.set(queueItem.identifier, group);
+  });
+  return Array.from(groups.values());
+};
+
 const RETRY_QUEUE = 'RetryQueue';
 
 // Ids of the queues currently running on this page, keyed by queue name.
@@ -287,14 +298,16 @@ class RetryQueue implements IQueue<QueueItemData> {
       if (batchQueue.length > 0) {
         batchQueue = batchQueue.slice(-batchQueue.length);
 
-        const batchEntry = this.genQueueItem(
-          batchQueue.map(queueItem => queueItem.item),
-          BATCH_QUEUE_ITEM_TYPE,
+        const batchEntries = groupByIdentifier(batchQueue).map(group =>
+          this.genQueueItem(
+            group.map(queueItem => queueItem.item),
+            BATCH_QUEUE_ITEM_TYPE,
+          ),
         );
 
         this.setStorageEntry(QueueStatuses.BATCH_QUEUE, []);
 
-        this.pushToMainQueue(batchEntry);
+        batchEntries.forEach(batchEntry => this.pushToMainQueue(batchEntry));
       }
       this.batchingInProgress = false;
 
@@ -346,42 +359,33 @@ class RetryQueue implements IQueue<QueueItemData> {
   }
 
   enqueue(entry: QueueItem<QueueItemData>) {
-    let curEntry: QueueItem<QueueItemData> | undefined;
+    let curEntries: QueueItem<QueueItemData>[];
     if (this.batch.enabled && entry.type === SINGLE_QUEUE_ITEM_TYPE) {
-      curEntry = this.handleNewItemForBatch(entry);
+      curEntries = this.handleNewItemForBatch(entry);
     } else {
-      curEntry = entry;
+      curEntries = [entry];
     }
 
-    // when batching is enabled, `curEntry` could be `undefined` if the batch criteria is not met
-    if (curEntry) {
-      this.pushToMainQueue(curEntry);
-    }
+    // when batching is enabled, `curEntries` could be empty if the batch criteria is not met
+    curEntries.forEach(curEntry => this.pushToMainQueue(curEntry));
   }
 
   /**
    * Handles a new item added to the retry queue when batching is enabled
    * @param entry New item added to the retry queue
-   * @returns Undefined or batch entry object
+   * @returns Batch entries, one for each identifier. Empty if the batch criteria is not met
    */
   handleNewItemForBatch(entry: QueueItem<QueueItemData>) {
-    let curEntry: QueueItem<QueueItemData> | undefined;
+    let curEntries: QueueItem<QueueItemData>[] = [];
     let batchQueue =
       (this.getStorageEntry(QueueStatuses.BATCH_QUEUE) as Nullable<QueueItem[]>) ?? [];
 
-    const { batchingInProgress } = this;
-    // A batch must only contain items with the same identifier
-    const identifierChanged =
-      batchQueue.length > 0 && batchQueue[0]?.identifier !== entry.identifier;
-
-    if (!batchingInProgress || identifierChanged) {
+    if (!this.batchingInProgress) {
       this.batchingInProgress = true;
       batchQueue = batchQueue.slice(-batchQueue.length);
       batchQueue.push(entry);
 
-      const batchDispatchInfo = identifierChanged
-        ? { criteriaMet: false, criteriaExceeded: true }
-        : this.getBatchDispatchInfo(batchQueue);
+      const batchDispatchInfo = this.getBatchDispatchInfo(batchQueue);
       // if batch criteria is met, queue the batch events to the main queue and clear batch queue
       if (batchDispatchInfo.criteriaMet || batchDispatchInfo.criteriaExceeded) {
         let batchEntries;
@@ -395,26 +399,26 @@ class RetryQueue implements IQueue<QueueItemData> {
 
         // Don't make any batch request if there are no items
         if (batchEntries.length > 0) {
-          const isReclaimed = batchEntries.every(queueItem => queueItem.reclaimed);
-          const batchItems = batchEntries.map(queueItem => queueItem.item);
-          if (isReclaimed) {
-            curEntry = this.genQueueItem(batchItems, BATCH_QUEUE_ITEM_TYPE, true);
-          } else {
-            curEntry = this.genQueueItem(batchItems, BATCH_QUEUE_ITEM_TYPE);
-          }
+          curEntries = groupByIdentifier(batchEntries).map(group =>
+            this.genQueueItem(
+              group.map(queueItem => queueItem.item),
+              BATCH_QUEUE_ITEM_TYPE,
+              group.every(queueItem => queueItem.reclaimed) || undefined,
+            ),
+          );
         }
 
         // re-attach the timeout handler
         this.scheduleFlushBatch();
       }
-      this.batchingInProgress = batchingInProgress;
+      this.batchingInProgress = false;
     } else {
       batchQueue.push(entry);
     }
 
     // update the batch queue
     this.setStorageEntry(QueueStatuses.BATCH_QUEUE, batchQueue);
-    return curEntry;
+    return curEntries;
   }
 
   pushToMainQueue(curEntry: QueueItem<QueueItemData>) {
