@@ -715,7 +715,8 @@ class RetryQueue implements IQueue<QueueItemData> {
           freeSlots -= 1;
         }
       });
-      this.setStorageEntry(QueueStatuses.QUEUE, queue.sort(sortByTime));
+      queue.sort(sortByTime);
+      this.setStorageEntry(QueueStatuses.QUEUE, queue);
       this.processHead();
     }
   }
