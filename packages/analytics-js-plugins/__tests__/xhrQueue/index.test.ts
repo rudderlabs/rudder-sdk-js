@@ -551,6 +551,22 @@ describe('XhrQueue', () => {
       expect(getAsyncData).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      ['a failure without a response', { xhr: { status: 0 } }, 2],
+      ['a timeout', { xhr: { status: 0 }, timedOut: true }, 2],
+      ['a 429 response', { xhr: { status: 429 } }, 1],
+      ['a 503 response', { xhr: { status: 503 } }, 1],
+    ])('should handle %s', (_, details, expectedCalls) => {
+      getAsyncData.mockImplementationOnce(({ callback }) => {
+        callback(false, { error: { message: 'Failed' }, ...details });
+      });
+      queue.start();
+
+      globalThis.dispatchEvent(new Event('online'));
+
+      expect(getAsyncData).toHaveBeenCalledTimes(expectedCalls);
+    });
+
     it('should not send anything if the queue is not started', () => {
       globalThis.dispatchEvent(new Event('online'));
       expect(getAsyncData).not.toHaveBeenCalled();

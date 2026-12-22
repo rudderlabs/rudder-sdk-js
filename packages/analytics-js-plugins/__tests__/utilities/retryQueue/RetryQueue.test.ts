@@ -1835,6 +1835,93 @@ describe('Queue', () => {
       expect(processQueueCb).toHaveBeenCalledTimes(3);
     });
 
+    it.each([undefined, 'client-network', 'client-timeout', 'server-0'])(
+      'should send an entry whose last attempt got no response (%s)',
+      retryReason => {
+        const processQueueCb = jest.fn(succeed);
+        queue.processQueueCb = processQueueCb;
+        queue.start();
+        queue.enqueue({ ...queue.genQueueItem('a'), time: schedule.now() + 5000, retryReason });
+
+        queue.retryNow();
+
+        expect(getSentItems(processQueueCb)).toEqual(['a']);
+      },
+    );
+
+    it.each(['server-429', 'server-500', 'server-503'])(
+      'should keep the delay of an entry the server answered (%s)',
+      retryReason => {
+        const processQueueCb = jest.fn(succeed);
+        queue.processQueueCb = processQueueCb;
+        queue.start();
+        queue.enqueue({
+          ...queue.genQueueItem('server'),
+          time: schedule.now() + 5000,
+          retryReason,
+        });
+        ['b', 'c'].forEach((item, idx) =>
+          queue.enqueue({ ...queue.genQueueItem(item), time: schedule.now() + 6000 + idx }),
+        );
+
+        queue.retryNow();
+        expect(getSentItems(processQueueCb)).toEqual(['b', 'c']);
+
+        jest.advanceTimersByTime(4999);
+        expect(processQueueCb).toHaveBeenCalledTimes(2);
+        jest.advanceTimersByTime(1);
+        expect(getSentItems(processQueueCb)).toEqual(['b', 'c', 'server']);
+      },
+    );
+
+    it('should not reorder the entries that are already due', () => {
+      const processQueueCb = jest.fn(succeed);
+      queue.processQueueCb = processQueueCb;
+      queue.start();
+      const now = schedule.now();
+      queue.setStorageEntry('queue', [
+        { ...queue.genQueueItem('a'), time: now - 2 },
+        { ...queue.genQueueItem('b'), time: now - 1, retryReason: 'server-503' },
+        { ...queue.genQueueItem('c'), time: now + 5000 },
+      ]);
+
+      queue.retryNow();
+
+      expect(getSentItems(processQueueCb)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('should not send duplicates or exceed maxItems when called repeatedly', () => {
+      queue.maxItems = 2;
+      const processQueueCb = jest.fn();
+      queue.processQueueCb = processQueueCb;
+      queue.start();
+      queue.addItem('in flight');
+      ['a', 'b'].forEach(item =>
+        queue.enqueue({ ...queue.genQueueItem(item), time: schedule.now() + 5000 }),
+      );
+
+      queue.retryNow();
+      queue.retryNow();
+      queue.retryNow();
+
+      expect(getSentItems(processQueueCb)).toEqual(['in flight', 'a']);
+      expect(size(queue)).toEqual({ queue: 1, inProgress: 2 });
+    });
+
+    it('should not send anything after the queue is stopped', () => {
+      const processQueueCb = jest.fn(fail);
+      queue.processQueueCb = processQueueCb;
+      queue.start();
+      queue.addItem('a');
+      queue.stop();
+      const entries = getQueued();
+
+      queue.retryNow();
+
+      expect(processQueueCb).toHaveBeenCalledTimes(1);
+      expect(getQueued()).toEqual(entries);
+    });
+
     it('should go back to the usual delay when the attempt fails', () => {
       queue.backoff.jitter = 0;
       const processQueueCb = jest.fn(fail);

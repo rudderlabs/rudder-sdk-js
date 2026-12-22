@@ -142,3 +142,11 @@ Stops the queue from processing. Any retries queued may be picked claimed by ano
 ```javascript
 queue.stop();
 ```
+
+### .retryNow
+
+Retries the waiting items right away, except those whose last attempt was answered by the server (for example, with 429 or 5xx), which keep their delay. Does nothing if the queue is not started. `XhrQueue` calls it when the browser comes back online.
+
+```javascript
+queue.retryNow();
+```
