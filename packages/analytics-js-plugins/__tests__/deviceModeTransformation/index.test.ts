@@ -377,6 +377,7 @@ describe('Device mode transformation plugin', () => {
         lastAttemptedAt: expect.any(Number),
         reclaimed: undefined,
         retryReason: expect.any(String),
+        identifier: undefined,
         id: 'sample_uuid',
         time: expect.any(Number),
         // time: 1 + 500 * 2 ** 1, // this is the delay calculation in RetryQueue

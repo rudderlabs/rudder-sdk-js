@@ -369,12 +369,19 @@ class RetryQueue implements IQueue<QueueItemData> {
     let batchQueue =
       (this.getStorageEntry(QueueStatuses.BATCH_QUEUE) as Nullable<QueueItem[]>) ?? [];
 
-    if (!this.batchingInProgress) {
+    const { batchingInProgress } = this;
+    // A batch must only contain items with the same identifier
+    const identifierChanged =
+      batchQueue.length > 0 && batchQueue[0]?.identifier !== entry.identifier;
+
+    if (!batchingInProgress || identifierChanged) {
       this.batchingInProgress = true;
       batchQueue = batchQueue.slice(-batchQueue.length);
       batchQueue.push(entry);
 
-      const batchDispatchInfo = this.getBatchDispatchInfo(batchQueue);
+      const batchDispatchInfo = identifierChanged
+        ? { criteriaMet: false, criteriaExceeded: true }
+        : this.getBatchDispatchInfo(batchQueue);
       // if batch criteria is met, queue the batch events to the main queue and clear batch queue
       if (batchDispatchInfo.criteriaMet || batchDispatchInfo.criteriaExceeded) {
         let batchEntries;
@@ -400,7 +407,7 @@ class RetryQueue implements IQueue<QueueItemData> {
         // re-attach the timeout handler
         this.scheduleFlushBatch();
       }
-      this.batchingInProgress = false;
+      this.batchingInProgress = batchingInProgress;
     } else {
       batchQueue.push(entry);
     }
@@ -434,9 +441,10 @@ class RetryQueue implements IQueue<QueueItemData> {
    * Adds an item to the queue
    *
    * @param {Object} itemData The item to process
+   * @param {String} [identifier] Items with different identifiers are not batched together
    */
-  addItem(itemData: QueueItemData) {
-    this.enqueue(this.genQueueItem(itemData));
+  addItem(itemData: QueueItemData, identifier?: string) {
+    this.enqueue({ ...this.genQueueItem(itemData), identifier });
   }
 
   /**
@@ -474,6 +482,7 @@ class RetryQueue implements IQueue<QueueItemData> {
       lastAttemptedAt,
       reclaimed,
       retryReason,
+      identifier,
     } = qItem;
     // Increment the attempt number as we're about to retry
     const attemptNumberToUse = attemptNumber + 1;
@@ -488,6 +497,7 @@ class RetryQueue implements IQueue<QueueItemData> {
         lastAttemptedAt,
         reclaimed,
         retryReason,
+        identifier,
       });
     } else {
       // Discard item
@@ -599,6 +609,7 @@ class RetryQueue implements IQueue<QueueItemData> {
           firstAttemptedAt: el.firstAttemptedAt,
           lastAttemptedAt: el.lastAttemptedAt,
           reclaimed: el.reclaimed,
+          identifier: el.identifier,
         };
 
         enqueueItem(el, id);
@@ -751,6 +762,7 @@ class RetryQueue implements IQueue<QueueItemData> {
             firstAttemptedAt: el.firstAttemptedAt,
             lastAttemptedAt: el.lastAttemptedAt,
             retryReason: el.retryReason,
+            identifier: el.identifier,
             // Mark the item as reclaimed from local storage
             reclaimed: true,
           });

@@ -17,6 +17,8 @@ export type QueueItem<T = QueueItemData> = {
   firstAttemptedAt?: number;
   reclaimed?: boolean;
   retryReason?: string;
+  // Queue metadata used for batching. It is never sent.
+  identifier?: string;
 };
 
 export type QueueItemData =
@@ -96,5 +98,5 @@ export interface IQueue<T = any> {
   start(): void;
   stop(): void;
   enqueue(item: QueueItem<T>): void;
-  addItem(item: T): void;
+  addItem(item: T, identifier?: string): void;
 }

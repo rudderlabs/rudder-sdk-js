@@ -263,6 +263,81 @@ describe('Queue', () => {
     expect(batchQueue.getStorageEntry('queue')).toEqual([]);
   });
 
+  describe('batching with identifiers', () => {
+    const createBatchQueue = (processQueueCb = jest.fn()) => {
+      const batchQueue = new RetryQueue(
+        'test',
+        { batch: { enabled: true, maxItems: 3 } },
+        processQueueCb,
+        defaultStoreManager,
+      );
+      batchQueue.schedule = schedule;
+      return batchQueue;
+    };
+
+    const getItems = (batchQueue: RetryQueue, name: string) =>
+      (batchQueue.getStorageEntry(name) as QueueItem<QueueItemData>[]).map(({ item }) => item);
+
+    it('should close the current batch when the identifier changes', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.addItem('a', 'visitor-1');
+      batchQueue.addItem('b', 'visitor-1');
+      // The identifier takes precedence over the length criteria, which is also met here
+      batchQueue.addItem('c', 'visitor-2');
+
+      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'b']]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual(['c']);
+    });
+
+    it('should close the current batch when the identifier changes while another batch is being built', () => {
+      const batchQueue = createBatchQueue();
+      batchQueue.batchingInProgress = true;
+
+      batchQueue.addItem('a', 'visitor-1');
+      batchQueue.addItem('b', 'visitor-1');
+      batchQueue.addItem('c', 'visitor-2');
+
+      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'b']]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual(['c']);
+      // The outer batching operation is still running
+      expect(batchQueue.batchingInProgress).toBe(true);
+    });
+
+    it('should not batch items with and without an identifier together', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.addItem('a');
+      batchQueue.addItem('b');
+      batchQueue.addItem('c', 'visitor-1');
+      batchQueue.addItem('d');
+
+      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'b'], ['c']]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual(['d']);
+    });
+
+    it('should retain the identifier when an in-progress item is taken over and retried', () => {
+      // The donor never finishes processing its item
+      queue.processQueueCb = jest.fn();
+      queue.addItem('a', 'visitor-1');
+      queue.start();
+      queue.stop();
+
+      const batchQueue = createBatchQueue(jest.fn((item, done) => done(new Error('failed'))));
+      jest.advanceTimersByTime(batchQueue.timeouts.reclaimTimeout);
+      batchQueue.start();
+      jest.advanceTimersByTime(
+        batchQueue.timeouts.reclaimTimer + batchQueue.timeouts.reclaimWait * 2,
+      );
+      batchQueue.stop();
+
+      // The failed item is batched again along with its identifier
+      expect(batchQueue.getStorageEntry('batchQueue')).toEqual([
+        expect.objectContaining({ item: 'a', reclaimed: true, identifier: 'visitor-1' }),
+      ]);
+    });
+  });
+
   it('should run a task', () => {
     queue.start();
 
