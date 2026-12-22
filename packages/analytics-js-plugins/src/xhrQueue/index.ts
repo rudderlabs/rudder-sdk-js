@@ -134,7 +134,7 @@ const XhrQueue = (): ExtensionPlugin => ({
         },
       );
 
-      // Listen to the event directly as plugins can run with a different version of the core SDK
+      // Don't let failed events wait out their retry delay once the connection is back
       globalThis.addEventListener('online', () => eventsQueue.retryNow());
 
       return eventsQueue;
