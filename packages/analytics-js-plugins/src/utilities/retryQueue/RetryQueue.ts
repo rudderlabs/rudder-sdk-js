@@ -772,15 +772,15 @@ class RetryQueue implements IQueue<QueueItemData> {
     // add their queue to ours, resetting run-time to immediate and copying the attempt#
     addConcatQueue(their.queue, 0);
 
-    // Process batch queue items
-    const theirBatchQueueItems: QueueItem[] = [];
+    // Process batch queue items. The batches they fill are added to our copy of the queue and
+    // not enqueued, as the save below would overwrite them
     if (this.batch.enabled) {
       their.batchQueue.forEach((el: QueueItem) => {
         const id = el.id ?? generateUUID();
         if (trackMessageIds.includes(id)) {
           // duplicated event
         } else {
-          theirBatchQueueItems.push({
+          const batchEntry = this.handleNewItemForBatch({
             ...el,
             id,
             retryReason: el.retryReason,
@@ -789,6 +789,9 @@ class RetryQueue implements IQueue<QueueItemData> {
             type: el.type ?? SINGLE_QUEUE_ITEM_TYPE,
             time: this.schedule.now(),
           });
+          if (batchEntry) {
+            our.queue.push(batchEntry);
+          }
           trackMessageIds.push(id);
         }
       });
@@ -806,10 +809,6 @@ class RetryQueue implements IQueue<QueueItemData> {
 
     // process the new items we claimed
     this.processHead();
-
-    // Enqueued only now, as the batches they form go to the queue saved above.
-    // Processing it first makes room under the maxItems cap, which drops the oldest items
-    theirBatchQueueItems.forEach(queueItem => this.enqueue(queueItem));
   }
 
   clearQueueEntries(other: IStore, localStorageBackoff: number) {

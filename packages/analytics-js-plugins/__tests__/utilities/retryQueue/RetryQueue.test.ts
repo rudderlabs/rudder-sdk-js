@@ -1671,22 +1671,31 @@ describe('Queue', () => {
       ]);
     });
 
-    it('should send the in-progress, queued and batch queue items in that order without dropping any', () => {
+    it('should send the in-progress, queued and batch queue items in that order when they exceed maxItems', () => {
       startBatchingQueue(
         jest.fn((item, done) => done()),
         2,
       );
       abandonQueue({
-        [QueueStatuses.BATCH_QUEUE]: [singleEntry('e'), singleEntry('f')],
-        [QueueStatuses.QUEUE]: [batchEntry(['c', 'd'], 'batch-2')],
-        [QueueStatuses.IN_PROGRESS]: { 'task-0': batchEntry(['a', 'b'], 'batch-1') },
+        [QueueStatuses.BATCH_QUEUE]: [singleEntry('i'), singleEntry('j')],
+        [QueueStatuses.QUEUE]: [
+          batchEntry(['e', 'f'], 'batch-3'),
+          batchEntry(['g', 'h'], 'batch-4'),
+        ],
+        [QueueStatuses.IN_PROGRESS]: {
+          'task-0': batchEntry(['a', 'b'], 'batch-1'),
+          'task-1': batchEntry(['c', 'd'], 'batch-2'),
+        },
       });
       waitForReclaim();
+      jest.advanceTimersByTime(100);
 
       expect(getAttempts()).toEqual([
         [['a', 'b'], 1],
-        [['c', 'd'], 0],
+        [['c', 'd'], 1],
         [['e', 'f'], 0],
+        [['g', 'h'], 0],
+        [['i', 'j'], 0],
       ]);
     });
   });
