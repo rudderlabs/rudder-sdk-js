@@ -8,7 +8,7 @@ import { defaultPluginsManager } from '@rudderstack/analytics-js-common/__mocks_
 import { Schedule } from '../../../src/utilities/retryQueue/Schedule';
 import { RetryQueue } from '../../../src/utilities/retryQueue/RetryQueue';
 import { DEFAULT_BACKOFF_JITTER } from '../../../src/utilities/retryQueue/constants';
-import type { QueueItem, QueueItemData } from '../../../src/types/plugins';
+import type { DoneCallback, QueueItem, QueueItemData } from '../../../src/types/plugins';
 
 const size = (queue: RetryQueue): { queue: number; inProgress: number } => ({
   queue: queue.store.get(QueueStatuses.QUEUE).length,
@@ -1792,6 +1792,126 @@ describe('Queue', () => {
     // items should now be in progress
     expect(size(queue).queue).toEqual(0);
     expect(size(queue).inProgress).toEqual(queue.maxItems);
+  });
+
+  describe('retryNow', () => {
+    const fail = (_: QueueItemData, done: DoneCallback) => done(new Error('offline'));
+    const succeed = (_: QueueItemData, done: DoneCallback) => done(null);
+    const getQueued = () => queue.getStorageEntry('queue') as QueueItem<QueueItemData>[];
+    const getSentItems = (cb: jest.Mock) => cb.mock.calls.map(([item]) => item);
+
+    it('should send every waiting entry at once, in the queue order, with unchanged attempt numbers', () => {
+      queue.backoff.jitter = 0;
+      queue.processQueueCb = jest.fn(fail);
+      queue.start();
+
+      queue.addItem('a');
+      // 'a' fails again, so it now waits longer than 'b' and 'c'
+      jest.advanceTimersByTime(queue.getDelay(1));
+      queue.addItem('b');
+      jest.advanceTimersByTime(1);
+      queue.addItem('c');
+      expect(getQueued().map(({ item, attemptNumber }) => [item, attemptNumber])).toEqual([
+        ['b', 1],
+        ['c', 1],
+        ['a', 2],
+      ]);
+
+      const processQueueCb = jest.fn(succeed);
+      queue.processQueueCb = processQueueCb;
+      queue.retryNow();
+
+      expect(
+        processQueueCb.mock.calls.map(([item, , info]: any[]) => [item, info.retryAttemptNumber]),
+      ).toEqual([
+        ['b', 1],
+        ['c', 1],
+        ['a', 2],
+      ]);
+      expect(size(queue)).toEqual({ queue: 0, inProgress: 0 });
+
+      // The timer set for the old delay must not send anything again
+      jest.advanceTimersByTime(queue.getDelay(2));
+      expect(processQueueCb).toHaveBeenCalledTimes(3);
+    });
+
+    it('should go back to the usual delay when the attempt fails', () => {
+      queue.backoff.jitter = 0;
+      const processQueueCb = jest.fn(fail);
+      queue.processQueueCb = processQueueCb;
+      queue.start();
+      queue.addItem('a');
+
+      queue.retryNow();
+
+      expect(processQueueCb).toHaveBeenCalledTimes(2);
+      expect(getQueued()).toEqual([
+        expect.objectContaining({
+          item: 'a',
+          attemptNumber: 2,
+          time: schedule.now() + queue.getDelay(2),
+        }),
+      ]);
+
+      jest.advanceTimersByTime(queue.getDelay(2) - 1);
+      expect(processQueueCb).toHaveBeenCalledTimes(2);
+      jest.advanceTimersByTime(1);
+      expect(processQueueCb).toHaveBeenCalledTimes(3);
+    });
+
+    it('should drop the entry when the attempt fails and no retries are left', () => {
+      queue.maxAttempts = 1;
+      queue.processQueueCb = fail;
+      queue.start();
+      queue.addItem('a');
+
+      queue.retryNow();
+
+      expect(size(queue)).toEqual({ queue: 0, inProgress: 0 });
+    });
+
+    it('should not send or change anything until the queue is started', () => {
+      const processQueueCb = jest.fn(succeed);
+      queue.processQueueCb = processQueueCb;
+      const delayedEntry = { ...queue.genQueueItem('delayed'), time: schedule.now() + 5000 };
+      queue.enqueue(delayedEntry);
+      queue.addItem('due');
+      const entries = getQueued();
+
+      queue.retryNow();
+
+      expect(processQueueCb).not.toHaveBeenCalled();
+      expect(getQueued()).toEqual(entries);
+
+      queue.start();
+      expect(getSentItems(processQueueCb)).toEqual(['due']);
+      jest.advanceTimersByTime(5000);
+      expect(getSentItems(processQueueCb)).toEqual(['due', 'delayed']);
+    });
+
+    it('should leave the requests in flight alone', () => {
+      const processQueueCb = jest.fn();
+      queue.processQueueCb = processQueueCb;
+      queue.start();
+      queue.addItem('in flight');
+      const inProgress = queue.getStorageEntry('inProgress');
+
+      queue.retryNow();
+
+      expect(processQueueCb).toHaveBeenCalledTimes(1);
+      expect(queue.getStorageEntry('inProgress')).toEqual(inProgress);
+    });
+
+    it('should not be triggered by the online event for queues that do not opt in', () => {
+      const processQueueCb = jest.fn(fail);
+      queue.processQueueCb = processQueueCb;
+      queue.start();
+      queue.addItem('a');
+
+      globalThis.dispatchEvent(new Event('online'));
+
+      expect(processQueueCb).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('should configure batch mode as per options', () => {

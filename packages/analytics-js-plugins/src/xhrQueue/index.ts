@@ -134,6 +134,9 @@ const XhrQueue = (): ExtensionPlugin => ({
         },
       );
 
+      // Listen to the event directly as plugins can run with a different version of the core SDK
+      globalThis.addEventListener('online', () => eventsQueue.retryNow());
+
       return eventsQueue;
     },
 

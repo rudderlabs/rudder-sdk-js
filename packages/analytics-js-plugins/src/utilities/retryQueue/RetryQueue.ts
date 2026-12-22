@@ -692,6 +692,25 @@ class RetryQueue implements IQueue<QueueItemData> {
     }
   }
 
+  /**
+   * Makes every waiting entry due now, in the current order, and processes the queue.
+   * Does nothing if the queue is not started.
+   */
+  retryNow() {
+    if (!this.scheduleTimeoutActive) {
+      return;
+    }
+
+    const queue = (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem[]>) ?? [];
+    const time = this.schedule.now();
+    this.setStorageEntry(
+      QueueStatuses.QUEUE,
+      queue.map(entry => ({ ...entry, time })),
+    );
+
+    this.processHead();
+  }
+
   // Ack continuously to prevent other tabs from claiming our queue
   ack() {
     this.setStorageEntry(QueueStatuses.ACK, this.schedule.now());
