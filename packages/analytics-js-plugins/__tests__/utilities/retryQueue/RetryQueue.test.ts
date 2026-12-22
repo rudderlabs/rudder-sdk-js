@@ -290,18 +290,29 @@ describe('Queue', () => {
       expect(getItems(batchQueue, 'batchQueue')).toEqual(['c']);
     });
 
-    it('should close the current batch when the identifier changes while another batch is being built', () => {
-      const batchQueue = createBatchQueue();
-      batchQueue.batchingInProgress = true;
+    it('should not mix identifiers when failed items are batched again during a flush', () => {
+      // Single items fail synchronously, so they're batched again while the flush is in progress
+      const processQueueCb = jest.fn((item, done) =>
+        done(Array.isArray(item) ? null : new Error('failed')),
+      );
+      const batchQueue = createBatchQueue(processQueueCb);
+      batchQueue.start();
+      batchQueue.addItem('d', 'visitor-2');
+      batchQueue.setStorageEntry('queue', [
+        { ...batchQueue.genQueueItem('a'), identifier: 'visitor-1' },
+        { ...batchQueue.genQueueItem('b'), identifier: 'visitor-1' },
+        { ...batchQueue.genQueueItem('c'), identifier: 'visitor-2' },
+      ]);
 
-      batchQueue.addItem('a', 'visitor-1');
-      batchQueue.addItem('b', 'visitor-1');
-      batchQueue.addItem('c', 'visitor-2');
+      batchQueue.flushBatch();
+      batchQueue.flushBatch();
+      batchQueue.stop();
 
-      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'b']]);
-      expect(getItems(batchQueue, 'batchQueue')).toEqual(['c']);
-      // The outer batching operation is still running
-      expect(batchQueue.batchingInProgress).toBe(true);
+      const batches = processQueueCb.mock.calls.map(([item]) => item).filter(Array.isArray);
+      expect(batches).toHaveLength(3);
+      expect(batches).toEqual(expect.arrayContaining([['a', 'b'], ['c'], ['d']]));
+      expect(getItems(batchQueue, 'queue')).toEqual([]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual([]);
     });
 
     it('should not batch items with and without an identifier together', () => {
