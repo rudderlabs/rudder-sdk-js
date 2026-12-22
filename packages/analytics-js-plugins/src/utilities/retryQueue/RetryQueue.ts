@@ -765,17 +765,22 @@ class RetryQueue implements IQueue<QueueItemData> {
       }
     };
 
+    // The in-progress items are the oldest, so they go first. As the queue is abandoned,
+    // they have all failed: retry them immediately and increment the attempt#
+    addConcatQueue(their.inProgress, 1);
+
     // add their queue to ours, resetting run-time to immediate and copying the attempt#
     addConcatQueue(their.queue, 0);
 
     // Process batch queue items
+    const theirBatchQueueItems: QueueItem[] = [];
     if (this.batch.enabled) {
       their.batchQueue.forEach((el: QueueItem) => {
         const id = el.id ?? generateUUID();
         if (trackMessageIds.includes(id)) {
           // duplicated event
         } else {
-          this.enqueue({
+          theirBatchQueueItems.push({
             ...el,
             id,
             retryReason: el.retryReason,
@@ -792,9 +797,6 @@ class RetryQueue implements IQueue<QueueItemData> {
       addConcatQueue(their.batchQueue, 0);
     }
 
-    // if the queue is abandoned, all the in-progress are failed. retry them immediately and increment the attempt#
-    addConcatQueue(their.inProgress, 1);
-
     our.queue.sort(sortByTime);
 
     this.setStorageEntry(QueueStatuses.QUEUE, our.queue);
@@ -804,6 +806,10 @@ class RetryQueue implements IQueue<QueueItemData> {
 
     // process the new items we claimed
     this.processHead();
+
+    // Enqueued only now, as the batches they form go to the queue saved above.
+    // Processing it first makes room under the maxItems cap, which drops the oldest items
+    theirBatchQueueItems.forEach(queueItem => this.enqueue(queueItem));
   }
 
   clearQueueEntries(other: IStore, localStorageBackoff: number) {
