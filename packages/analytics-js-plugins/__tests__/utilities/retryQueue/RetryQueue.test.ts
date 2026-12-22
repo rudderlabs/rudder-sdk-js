@@ -1908,6 +1908,78 @@ describe('Queue', () => {
       expect(size(queue)).toEqual({ queue: 1, inProgress: 2 });
     });
 
+    describe('with a limited number of request slots', () => {
+      const wait = (...items: string[]) =>
+        items.forEach((item, idx) =>
+          queue.enqueue({ ...queue.genQueueItem(item), time: schedule.now() + 5000 + idx }),
+        );
+      const getWaiting = () => getQueued().map(({ item, time }) => [item, time - schedule.now()]);
+
+      it('should not run in a loop or change any delay while every slot is taken', () => {
+        queue.maxItems = 2;
+        const processQueueCb = jest.fn();
+        queue.processQueueCb = processQueueCb;
+        queue.start();
+        queue.addItem('in flight 1');
+        queue.addItem('in flight 2');
+        wait('a', 'b');
+        const processHead = jest.spyOn(queue, 'processHead');
+        const setStorageEntry = jest.spyOn(queue, 'setStorageEntry');
+
+        queue.retryNow();
+        expect(getWaiting()).toEqual([
+          ['a', 5000],
+          ['b', 5001],
+        ]);
+        const writes = setStorageEntry.mock.calls.length;
+        jest.advanceTimersByTime(1000);
+
+        expect(processHead).toHaveBeenCalledTimes(1);
+        expect(setStorageEntry).toHaveBeenCalledTimes(writes);
+        expect(getSentItems(processQueueCb)).toEqual(['in flight 1', 'in flight 2']);
+      });
+
+      it('should count the entries that are already due against the free slots', () => {
+        queue.maxItems = 3;
+        const processQueueCb = jest.fn();
+        queue.processQueueCb = processQueueCb;
+        queue.start();
+        const now = schedule.now();
+        queue.setStorageEntry('queue', [
+          { ...queue.genQueueItem('due 1'), time: now - 1, retryReason: 'server-503' },
+          { ...queue.genQueueItem('due 2'), time: now },
+          { ...queue.genQueueItem('server'), time: now + 4000, retryReason: 'server-503' },
+          { ...queue.genQueueItem('a'), time: now + 5000 },
+          { ...queue.genQueueItem('b'), time: now + 6000 },
+        ]);
+        const processHead = jest.spyOn(queue, 'processHead');
+
+        queue.retryNow();
+        jest.advanceTimersByTime(1000);
+
+        expect(getSentItems(processQueueCb)).toEqual(['due 1', 'due 2', 'a']);
+        expect(getWaiting()).toEqual([
+          ['server', 3000],
+          ['b', 5000],
+        ]);
+        expect(processHead).toHaveBeenCalledTimes(1);
+      });
+
+      it('should send every waiting entry when there are more free slots', () => {
+        queue.maxItems = 4;
+        const processQueueCb = jest.fn();
+        queue.processQueueCb = processQueueCb;
+        queue.start();
+        queue.addItem('in flight');
+        wait('a', 'b');
+
+        queue.retryNow();
+
+        expect(getSentItems(processQueueCb)).toEqual(['in flight', 'a', 'b']);
+        expect(size(queue)).toEqual({ queue: 0, inProgress: 3 });
+      });
+    });
+
     it('should not send anything after the queue is stopped', () => {
       const processQueueCb = jest.fn(fail);
       queue.processQueueCb = processQueueCb;
