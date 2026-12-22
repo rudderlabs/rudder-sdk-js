@@ -1,141 +1,170 @@
 <p align="center">
-🚀 Just launched <b><a href="https://www.rudderstack.com/product/rudderai/">RudderAI</a></b> - the agentic layer for the entire customer data lifecycle
-  <br/>
- </p>
-
-## [![Releases](https://img.shields.io/github/release/rudderlabs/rudder-sdk-js.svg)](https://github.com/rudderlabs/rudder-sdk-js/releases) [![TypeScript](https://img.shields.io/badge/%3C%2F%3E-TypeScript-%230074c1.svg)](https://www.typescriptlang.org/) [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=rudderlabs_repo_rudder-sdk-js&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=rudderlabs_repo_rudder-sdk-js) [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=rudderlabs_repo_rudder-sdk-js&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=rudderlabs_repo_rudder-sdk-js) [![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=rudderlabs_repo_rudder-sdk-js&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=rudderlabs_repo_rudder-sdk-js) [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=rudderlabs_repo_rudder-sdk-js&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=rudderlabs_repo_rudder-sdk-js) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=rudderlabs_repo_rudder-sdk-js&metric=coverage)](https://sonarcloud.io/summary/new_code?id=rudderlabs_repo_rudder-sdk-js) [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/rudderlabs/rudder-sdk-js)
-
-<p align="center">
-  <a href="https://rudderstack.com/">
+  <a href="https://www.rudderstack.com/?utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-header-banner">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://cdn.rudderlabs.com/brand/logo_watermark_dark.png">
-      <img alt="RudderStack" width="512" src="https://cdn.rudderlabs.com/brand/logo_watermark_light.png">
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.rudderstack.com/brand/readme/header-banner-dark.png">
+      <img src="https://www.rudderstack.com/brand/readme/header-banner-light.png" alt="RudderStack: the agentic CDP that runs on your warehouse" width="100%">
     </picture>
   </a>
-  <br />
-  <caption>The Customer Data Platform for Developers</caption>
-</p>
-<p align="center">
-  <b>
-    <a href="https://rudderstack.com">Website</a>
-    ·
-    <a href="https://rudderstack.com/docs/stream-sources/rudderstack-sdk-integration-guides/rudderstack-javascript-sdk/">Documentation</a>
-    ·
-    <a href="https://rudderstack.com/join-rudderstack-slack-community">Community Slack</a>
-  </b>
 </p>
 
----
+<p align="center">
+  <a href="https://www.rudderstack.com/join-rudderstack-slack-community/"><img src="https://www.rudderstack.com/brand/readme/slack-badge.svg" alt="Join the RudderStack Slack community"></a>
+  <a href="https://hub.docker.com/r/rudderlabs/rudder-server"><img src="https://img.shields.io/docker/pulls/rudderlabs/rudder-server" alt="RudderStack server Docker pulls"></a>
+  <a href="https://www.npmjs.com/package/@rudderstack/analytics-js"><img src="https://img.shields.io/npm/d18m/@rudderstack/analytics-js?label=JS&logo=javascript&logoColor=white" alt="JS SDK downloads"></a>
+  <a href="https://www.npmjs.com/package/@rudderstack/rudder-sdk-node"><img src="https://img.shields.io/npm/d18m/@rudderstack/rudder-sdk-node?label=Node.js&logo=nodedotjs&logoColor=white" alt="Node.js SDK downloads"></a>
+  <a href="https://pypi.org/project/rudder-sdk-python/"><img src="https://static.pepy.tech/personalized-badge/rudder-sdk-python?period=total&units=abbreviation&left_color=grey&right_color=brightgreen&left_text=Python" alt="Python SDK downloads"></a>
+  <a href="https://www.npmjs.com/package/@rudderstack/rudder-sdk-react-native"><img src="https://img.shields.io/npm/d18m/@rudderstack/rudder-sdk-react-native?label=React%20Native&logo=react&logoColor=white" alt="React Native SDK downloads"></a>
+</p>
 
 # RudderStack JavaScript SDK
 
-The JavaScript SDK lets you track customer event data from your website and send it to your specified destinations via RudderStack.
+<p align="center">
+  Track customer events from your website and deliver them to your configured destinations with RudderStack. This repository contains the browser SDK, its plugins and device-mode integrations.
+</p>
 
-> For detailed documentation on the RudderStack JavaScript SDK, click [**here**](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/).
+<p align="center">
+  <b>
+    <a href="https://www.rudderstack.com/?utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-nav">Website</a> ·
+    <a href="https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/?utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-nav">Docs</a> ·
+    <a href="https://github.com/rudderlabs/rudder-iac">CLI</a> ·
+    <a href="https://github.com/rudderlabs/rudder-agent-skills">Agent Skills</a> ·
+    <a href="https://github.com/rudderlabs/rudderstack-mcp">MCP</a> ·
+    <a href="https://www.rudderstack.com/join-rudderstack-slack-community/">Slack</a> ·
+    <a href="https://x.com/RudderStack">X</a>
+  </b>
+</p>
 
-## Table of Contents
+<p align="center">
+  <a href="https://www.rudderstack.com/readme-announcement-header/?utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-announcement-header">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.rudderstack.com/brand/readme/announcement-header-dark.png">
+      <img src="https://www.rudderstack.com/brand/readme/announcement-header-light.png" alt="Latest from RudderStack" width="100%">
+    </picture>
+  </a>
+</p>
 
-- [**Installing the JavaScript SDK**](#installing-the-javascript-sdk)
-- [**Migrating SDK from an older version**](#migrating-sdk-from-an-older-version)
-- [**Loading the SDK**](#loading-the-sdk)
-- [**Security hardening**](#security-hardening)
-- [**Identifying your users**](#identifying-users)
-- [**Tracking user actions**](#tracking-user-actions)
-- [**The `ready` API**](#the-ready-api)
-- [**Self-hosted control plane**](#self-hosted-control-plane)
-- [**Adding your own integrations**](#adding-your-own-integrations)
-- [**How to build the SDK**](#how-to-build-the-sdk)
-- [**Usage in Chrome Extensions**](#usage-in-chrome-extensions)
-- [**Usage in Serverless Runtimes**](#usage-in-serverless-runtimes)
+## Contents
 
-| **IMPORTANT**: The service worker export has been deprecated from the RudderStack JavaScript SDK NPM package and moved to a new package. <br/>If you still wish to use it for your project, see [**@rudderstack/analytics-js-service-worker package**](https://www.npmjs.com/package/@rudderstack/analytics-js-service-worker). |
-| :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+- [Key features](#key-features)
+- [Get started](#get-started)
+- [How it works](#how-it-works)
+- [Migration and browser APIs](#migration-and-browser-apis)
+- [Security hardening](#security-hardening)
+- [Self-hosted control plane](#self-hosted-control-plane)
+- [Platform examples and service workers](#platform-examples-and-service-workers)
+- [Build and debug with AI agents](#build-and-debug-with-ai-agents)
+- [Contributing](#community-and-contributing)
 
-## Installing the JavaScript SDK
+## Key features
 
-| For detailed installation steps, see the [JavaScript SDK documentation](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/installation/). |
-| :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+- **Browser event collection:** Identify visitors and capture page views and custom events with the [JavaScript SDK APIs](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/?utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-features).
+- **Flexible delivery:** Send events to destinations through the [RudderStack data plane or device-mode SDKs](https://www.rudderstack.com/docs/destinations/rudderstack-connection-modes/?utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-features).
+- **Browser installation choices:** Use the [CDN snippet or an npm package](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/installation/?utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-features) in your web application.
+- **Hardening options:** Bundle plugins, turn off optional polyfills and limit vendor script loading; see [Security hardening](#security-hardening).
 
-### Using CDN
+## Get started
 
-See [CDN installation](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/quickstart/#using-cdn) for detailed steps.
+Create a JavaScript source and get its write key and data plane URL in your [RudderStack workspace](https://app.rudderstack.com/signup?type=freetrial&utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-get-started).
 
-To load SDK script on to your page synchronously, see the [**JavaScript SDK documentation**](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/installation/#synchronous-loading).
+### CDN (recommended for a quick start)
 
-> **IMPORTANT**: The implicit `page` call at the end of the snippet (present in the previous JavaScript SDK versions) is removed in the latest SDK (v3). You need to make a `page` call explicitly, if required, as shown below:
+Follow the [CDN quickstart](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/quickstart/#using-cdn) to add the snippet to your page. Replace the write key and data plane URL in the snippet's **existing `rudderanalytics.load` call** with your own values, and set any load options there. Calling `load` again with the same write key will not change its configuration.
+
+The v3 SDK **does not call `page` automatically**. After the configured snippet, call it explicitly if you want a page view:
 
 ```javascript
 rudderanalytics.page();
 ```
 
-### Using NPM
+For synchronous script loading, see the [installation guide](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/installation/#synchronous-loading).
 
-Although we recommend using the CDN installation method to use the JavaScript SDK with your website, you can also use this [**NPM module**](https://www.npmjs.com/package/@rudderstack/analytics-js) to package RudderStack directly into your project.
+### npm (for browser bundlers)
 
-To install the SDK via NPM, run the following command:
+Install the [browser package](https://www.npmjs.com/package/@rudderstack/analytics-js):
 
-```bash
-npm install @rudderstack/analytics-js --save
+```sh
+npm install @rudderstack/analytics-js
 ```
 
-**Note that this NPM module is only meant to be used for a browser installation**. If you want to integrate RudderStack with your Node.js application, see the [**RudderStack Node.js documentation**](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-node-sdk/).
-
-**IMPORTANT**: Since the module exports the [**related APIs**](#exported-apis) on an already-defined object combined with the Node.js module caching, you should run the following code snippet only once and use the exported object throughout your project:
-
-- **For ECMAScript modules (ESM)**:
+Create and load an instance once, then reuse it throughout your browser application. The package exports `RudderAnalytics` by name in both ESM and CommonJS:
 
 ```javascript
+// ESM: analytics.js
 import { RudderAnalytics } from '@rudderstack/analytics-js';
 
 const rudderAnalytics = new RudderAnalytics();
-rudderAnalytics.load(<WRITE_KEY>, <DATA_PLANE_URL>, {});
+rudderAnalytics.load('YOUR_WRITE_KEY', 'https://your-dataplane-url');
+rudderAnalytics.page();
 
 export { rudderAnalytics };
 ```
 
-- **For CJS using the `require` method**:
-
 ```javascript
-var RudderAnalytics = require('@rudderstack/analytics-js');
+// CommonJS: analytics.cjs
+const { RudderAnalytics } = require('@rudderstack/analytics-js');
 
 const rudderAnalytics = new RudderAnalytics();
-rudderAnalytics.load(<WRITE_KEY>, <DATA_PLANE_URL>, {});
+rudderAnalytics.load('YOUR_WRITE_KEY', 'https://your-dataplane-url');
+rudderAnalytics.page();
 
-exports.rudderAnalytics = rudderAnalytics;
+module.exports = { rudderAnalytics };
 ```
 
-### Sample implementations
+This npm package is for **browser use**, not Node.js applications. For server-side tracking, see the [Node.js SDK](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-node-sdk/). Find framework-specific usage in the [Angular](examples/angular/), [React](examples/reactjs/) and other [examples](examples/).
 
-See the following applications for a detailed walkthrough of the above steps:
+To verify setup, send a test event with `rudderAnalytics.track('Test Event')` (or `rudderanalytics.track('Test Event')` with the CDN snippet) and check its delivery in your RudderStack workspace.
 
-- [**Sample Angular application**](https://github.com/rudderlabs/rudder-sdk-js/tree/main/examples/angular/)
-- [**Sample React application**](https://github.com/rudderlabs/rudder-sdk-js/tree/main/examples/reactjs/)
+## How it works
 
-See the `examples` directory in this repository for more sample applications for different frameworks.
+The browser SDK collects events and sends them to the RudderStack data plane for cloud-mode destinations. For device-mode destinations, it loads the configured integration and vendor SDK in the browser. See the [connection modes documentation](https://www.rudderstack.com/docs/destinations/rudderstack-connection-modes/?utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-architecture) for the tradeoffs.
 
-## Migrating SDK from an older version
+## Migration and browser APIs
 
-If you are migrating the JavaScript SDK from an older version (<= v1.1), see the [Migration Guide](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/migration-guide/) for details.
+If you are migrating the JavaScript SDK from an older version (<= v1.1), see the [Migration Guide](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/migration-guide/) for details. Remember to add explicit `page()` calls when migrating to v3.
 
-## Loading the SDK
+The [`load` API](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/load-js-sdk/) takes a write key, a data plane URL and optional [load options](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/load-js-sdk/#loading-options), as shown above.
 
-| For detailed information on the `load` API, see the [**JavaScript SDK documentation**](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/load-js-sdk/). |
-| :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+### Identify users
 
-You can load the JavaScript SDK using the `load` API to track and send events from your website to RudderStack. Make sure to replace the write key and data plane URL with their actual values.
+The [`identify` API](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/#identify) associates a user ID and traits with subsequent actions. Anonymous visitors receive an `anonymousId` automatically; you do not need to call `identify` for them.
 
 ```javascript
-rudderanalytics.load(<WRITE_KEY>, <DATA_PLANE_URL>, [loadOptions]);
+rudderanalytics.identify('user-123', { email: 'alex@example.com', firstName: 'Alex' });
 ```
 
-You can use the [`loadOptions`](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/load-js-sdk/#loading-options) object in the above `load` call to define various [options](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/load-js-sdk/#loading-options) while loading the SDK.
+### Track actions
+
+Use [`track`](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/#track) to send an event and its properties:
+
+```javascript
+rudderanalytics.track('Order Completed', { revenue: 30, currency: 'USD' });
+```
+
+### Wait for initialization
+
+[`ready`](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/#ready-api) calls your callback when the SDK and its device-mode destinations have initialized:
+
+```javascript
+rudderanalytics.ready(() => {
+  console.log('SDK and destinations are ready');
+});
+```
+
+If you need to act when the SDK loads **before** device-mode destinations are ready, use [`onLoaded`](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/load-js-sdk/#onloaded). For CDN installation, **replace the snippet's existing `rudderanalytics.load` call** with this call; do not add a second one:
+
+```javascript
+rudderanalytics.load('YOUR_WRITE_KEY', 'https://your-dataplane-url', {
+  onLoaded: () => console.log('Anonymous ID:', rudderanalytics.getAnonymousId()),
+});
+```
+
+For npm installation, add `onLoaded` to your instance's **initial** `rudderAnalytics.load` call instead. A later call with the same write key will not update the options or run the callback.
+
+See the [supported APIs](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/) for more methods.
 
 ## Security hardening
 
-| For the full guide, see [**Harden the JavaScript SDK**](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/sdk-hardening/). |
-| :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-
-You can harden the SDK by reducing its reliance on external resources that could be used to disrupt the event flow or compromise your app. RudderStack recommends installing the SDK using NPM.
+For detailed guidance, see [Harden the JavaScript SDK](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/sdk-hardening/). Reduce reliance on external resources that could disrupt event flow or compromise your app by installing with npm and choosing how destinations load.
 
 [Device mode](https://www.rudderstack.com/docs/destinations/rudderstack-connection-modes/#device-mode) destinations load third-party vendor SDKs into your website, so avoid them and use [cloud mode](https://www.rudderstack.com/docs/destinations/rudderstack-connection-modes/#cloud-mode) destinations instead. Steps 1 and 2 apply to every NPM setup; for the CDN snippet, see [Hardening the CDN snippet](#hardening-the-cdn-snippet). In step 3, choose cloud mode destinations only (3a) for the most hardened setup, where the SDK loads no device mode destinations, or strict mode (3b) if you must keep device mode destinations.
 
@@ -154,7 +183,7 @@ You can harden the SDK by reducing its reliance on external resources that could
    b. **Device mode destinations: use strict mode.** The SDK needs the real source configuration to load device mode destinations, so do not mock it. Set `vendorSdkVersionPolicy` to `strict` so the SDK loads only the vendor SDKs it can pin. Destinations whose vendor scripts cannot be pinned are skipped; destinations without vendor scripts, custom integrations and vendor scripts loaded from URLs you set still load.
 
    ```javascript
-   rudderAnalytics.load(<WRITE_KEY>, <DATA_PLANE_URL>, {
+   rudderAnalytics.load('YOUR_WRITE_KEY', 'https://your-dataplane-url', {
      polyfillIfRequired: false,
      vendorSdkVersionPolicy: 'strict',
    });
@@ -168,17 +197,18 @@ The final `load` call for a setup with cloud mode destinations only (steps 1, 2 
 import { RudderAnalytics } from '@rudderstack/analytics-js/bundled';
 
 const rudderAnalytics = new RudderAnalytics();
+const writeKey = 'YOUR_WRITE_KEY';
 
-rudderAnalytics.load(<WRITE_KEY>, <DATA_PLANE_URL>, {
+rudderAnalytics.load(writeKey, 'https://your-dataplane-url', {
   polyfillIfRequired: false,
   getSourceConfig: () => ({
     updatedAt: new Date().toISOString(),
     source: {
-      // Use relevant valid values from the RudderStack dashboard
-      name: <SOURCE_NAME>,
-      id: <SOURCE_ID>,
-      workspaceId: <WORKSPACE_ID>,
-      writeKey: <WRITE_KEY>,
+      // Use the actual source values from your RudderStack dashboard.
+      name: 'YOUR_SOURCE_NAME',
+      id: 'YOUR_SOURCE_ID',
+      workspaceId: 'YOUR_WORKSPACE_ID',
+      writeKey,
       updatedAt: new Date().toISOString(),
       config: {
         statsCollection: {
@@ -200,187 +230,83 @@ export { rudderAnalytics };
 If you must load the SDK using the CDN snippet, pin `sdkVersion` to an exact release and leave `sdkFileName` unchanged:
 
 ```javascript
-var sdkVersion = '<EXACT_SDK_VERSION>'; // For example, '3.36.0'
+var sdkVersion = '3.x.y'; // Replace with the exact release you deploy.
 ```
 
 The SDK derives the plugins and integration SDK paths from its own script URL, so this also pins them, unless you set `destSDKBaseURL` or `pluginsSDKBaseURL` in the `load` options. Update those to the pinned version too, or remove them.
 
 > **IMPORTANT**: A pinned SDK does not receive fixes or security updates automatically. Watch the [releases](https://github.com/rudderlabs/rudder-sdk-js/releases) and update `sdkVersion` with each release.
 
-## Identifying users
+## Self-hosted control plane
 
-The [`identify`](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/#identify) API lets you identify a visiting user and associate them to their actions. It also lets you record the traits about them like their name, email address, etc.
+**Control Plane Lite is deprecated** and does not work with rudder-server versions after v1.2. For a new deployment, follow the [RudderStack Open Source control plane setup](https://www.rudderstack.com/docs/get-started/rudderstack-open-source/control-plane-setup/#rudderstack-open-source).
 
-A sample `identify` call is shown below:
-
-```javascript
-rudderanalytics.identify(
-  '1hKOmRA4el9Zt1WSfVJIVo4GRlm',
-  {
-    firstName: 'Alex',
-    lastName: 'Keener',
-    email: 'alex@example.com',
-    phone: '+1-202-555-0146',
-  },
-  {
-    page: {
-      path: '/best-seller/1',
-      referrer: 'https://www.google.com/search?q=estore+bestseller',
-      search: 'estore bestseller',
-      title: 'The best sellers offered by EStore',
-      url: 'https://www.estore.com/best-seller/1',
-    },
-  },
-  () => {
-    console.log('Identify call is successful.');
-  },
-);
-```
-
-In the above example, the JavaScript SDK captures the user information like `userId`, `firstName`, `lastName`, `email`, and `phone`, along with the default [**contextual information**](https://www.rudderstack.com/docs/event-spec/standard-events/common-fields/#contextual-fields).
-
-> There is no need to call `identify` API for anonymous visitors to your website. Such visitors are automatically assigned an `anonymousId`.
-
-See the [**JavaScript SDK documentation**](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/#identify) for more information on how to use the `identify` API.
-
-## Tracking user actions
-
-The [`track`](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/#track) API lets you capture the user events along with any associated properties.
-
-A sample `track` API is shown below:
+If you still use [Control Plane Lite](https://www.rudderstack.com/docs/get-started/rudderstack-open-source/control-plane-lite/), set the `configUrl` load option to your control plane URL:
 
 ```javascript
-rudderanalytics.track(
-  'Order Completed',
-  {
-    revenue: 30,
-    currency: 'USD',
-    user_actual_id: 12345,
-  },
-  () => {
-    console.log('Track call is successful.');
-  },
-);
-```
-
-In the above example, the `track` API tracks the user event `Order Completed` and information like the `revenue`, `currency`, etc.
-
-> You can use the `track` API to track various success metrics for your website like user signups, item purchases, article bookmarks, and more.
-
-## Ready state
-
-There are cases when you may want to tap into the features provided by the end-destination SDKs to enhance tracking and other functionalities. The JavaScript SDK exposes a [`ready`](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/#ready-api) API with a `callback` parameter that fires when the SDK is done initializing itself and the device-mode destinations.
-
-An example is shown in the following snippet:
-
-```javascript
-rudderanalytics.ready(() => {
-  console.log('We are all set!!!');
+rudderanalytics.load('YOUR_WRITE_KEY', 'https://your-dataplane-url', {
+  configUrl: 'https://your-control-plane-url',
 });
 ```
 
-### Loaded state
+## Platform examples and service workers
 
-Alternatively, if you just want to wait for the SDK to load, you can use the [`onLoaded`](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/load-js-sdk/#onloaded) load API option to configure a callback function.
+The service worker export is **no longer part of the JavaScript SDK npm package**. Use the separate [@rudderstack/analytics-js-service-worker package](https://www.npmjs.com/package/@rudderstack/analytics-js-service-worker) for worker environments.
 
-The configured callback function is executed when the SDK has loaded successfully but before all the device-mode destinations are initialized.
+- [Chrome extension example](examples/chrome-extension/USAGE.md): Use the browser SDK in a manifest v3 content script or the service worker package in a background worker.
+- [Serverless examples](examples/serverless/USAGE.md): Use the service worker package in Cloudflare Workers or Vercel Edge functions.
 
-This is especially helpful to query information from the SDK after it has loaded to use it elsewhere. For example, you can retrieve the anonymous ID generated by the SDK after it has loaded.
+## Build and debug with AI agents
 
-An example is shown in the following snippet:
+These tools work with a RudderStack workspace; they are not required to install or run the browser SDK.
 
-```javascript
-rudderanalytics.load(<WRITE_KEY>, <DATA_PLANE_URL>, {
-  onLoaded: () => {
-    console.log('SDK has loaded.');
-    console.log('Anonymous ID:', rudderanalytics.getAnonymousId());
-  },
-});
+### CLI
 
+[rudder-cli](https://github.com/rudderlabs/rudder-iac) manages RudderStack resources as code from your terminal, CI or coding agent. See the [CLI docs](https://www.rudderstack.com/docs/rudder-cli/).
+
+```sh
+curl -fsSL https://github.com/rudderlabs/rudder-iac/releases/latest/download/install.sh | sh
 ```
 
-> For more information on the other supported methods, see the [**JavaScript SDK APIs**](https://www.rudderstack.com/docs/sources/event-streams/sdks/rudderstack-javascript-sdk/supported-api/).
+### Agent Skills
 
-## [](https://github.com/rudderlabs/rudder-sdk-js/blob/main/README.md#self-hosted-control-plane)Self-hosted control plane
+[RudderStack Agent Skills](https://github.com/rudderlabs/rudder-agent-skills) help Claude Code, Cursor and other agents instrument events, design tracking plans, write transformations and use the CLI and MCP.
 
-| **[Control Plane Lite](https://www.rudderstack.com/docs/get-started/rudderstack-open-source/control-plane-lite/) is now deprecated. It will not work with the latest rudder-server versions (after v1.2). Using [RudderStack Open Source](https://www.rudderstack.com/docs/get-started/rudderstack-open-source/control-plane-setup/#rudderstack-open-source) to set up your control plane is strongly recommended.** |
-| :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-
-If you are self-hosting the control plane using the [**Control Plane Lite**](https://www.rudderstack.com/docs/get-started/rudderstack-open-source/control-plane-lite/) utility, your `load` call will look like the following:
-
-```javascript
-rudderanalytics.load(<WRITE_KEY>, <DATA_PLANE_URL>, {
-  configUrl: <CONTROL_PLANE_URL>,
-});
+```sh
+npx skills add rudderlabs/rudder-agent-skills
 ```
 
-More information on obtaining the `CONTROL_PLANE_URL` can be found [**here**](https://www.rudderstack.com/docs/get-started/rudderstack-open-source/control-plane-lite/#using-sdk-sources-set-up-in-self-hosted-control-plane).
+### MCP
 
-## How to build the SDK
+[RudderStack MCP](https://github.com/rudderlabs/rudderstack-mcp) connects AI agents to your RudderStack workspace for debugging event delivery and managing resources. It supports hosted OAuth sign-in; see the [MCP docs](https://www.rudderstack.com/docs/ai-features/rudderstack-mcp/).
 
-- Look for run scripts in the `package.json` file for getting the browser minified and non-minified builds. The builds are updated in the `dist` folder of the directory. Among the others, some of the important ones are:
+[![Add to Claude](https://img.shields.io/badge/Claude-Add_connector-D97757?style=for-the-badge&logo=claude&logoColor=white)](https://claude.ai/directory/rudderstack) [![Add to Cursor](https://img.shields.io/badge/Cursor-Install-000000?style=for-the-badge&logo=cursor&logoColor=white)](https://cursor.com/install-mcp?name=RudderStack&config=eyJ1cmwiOiJodHRwczovL21jcC5ydWRkZXJzdGFjay5jb20vbWNwIn0%3D) [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install-0098FF?style=for-the-badge)](https://insiders.vscode.dev/redirect/mcp/install?name=rudderstack&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.rudderstack.com%2Fmcp%22%7D) [![Add to ChatGPT and Codex](https://img.shields.io/badge/ChatGPT_·_Codex-Add_plugin-10A37F?style=for-the-badge)](https://chatgpt.com/plugins/plugin_asdk_app_6aebf323cd988191908f165b9d1aba1e)
 
-  - `npm run build:browser`: This outputs the **dist/cdn/legacy/rsa.min.js**.
-  - `npm run build:npm`: This outputs the **dist/npm** folder that contains the NPM package contents.
-  - `npm run build:integration:all`: This outputs the **dist/cdn/legacy** folder that contains the integrations.
+Or add this URL to your MCP client:
 
-> We use **rollup** to build our SDKs. The configuration for it is present in the `rollup-configs` directory.
+```text
+https://mcp.rudderstack.com/mcp
+```
 
-- For adding or removing integrations, modify the imports in `index.js` under the `src/integrations` folder.
+<p align="center">
+  <a href="https://www.rudderstack.com/readme-announcement-footer/?utm_source=github&utm_medium=readme&utm_content=rudder-sdk-js-announcement-footer">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.rudderstack.com/brand/readme/announcement-footer-dark.png">
+      <img src="https://www.rudderstack.com/brand/readme/announcement-footer-light.png" alt="Also from RudderStack" width="100%">
+    </picture>
+  </a>
+</p>
 
-## Usage in Chrome extensions
+## Community and contributing
 
-You can use the JavaScript SDK in Chrome Extensions with manifest v3, both as a content script (via the JavaScript SDK package) or as a background script service worker (via the [service worker package](https://www.npmjs.com/package/@rudderstack/analytics-js-service-worker)).
+Thanks to everyone who has [contributed to the JavaScript SDK](https://github.com/rudderlabs/rudder-sdk-js/graphs/contributors) and [RudderStack open source](https://github.com/rudderlabs). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md), including the guide to adding device-mode integrations. For local development, use `npm run setup` and `npm run build`; the repository [scripts](package.json) and contributing guide have the current build commands.
 
-For more details, see [Chrome Extensions Usage](https://github.com/rudderlabs/rudder-sdk-js/blob/main/examples/chrome-extension/USAGE.md).
+- Questions and help: [Slack community](https://www.rudderstack.com/join-rudderstack-slack-community/)
+- Bugs and feature requests: [GitHub issues](https://github.com/rudderlabs/rudder-sdk-js/issues)
+- Security reports: [SECURITY.md](SECURITY.md) (please report privately, not in a public issue)
 
-## Usage in Serverless runtimes
-
-RudderStack JS SDK [service worker](https://www.npmjs.com/package/@rudderstack/analytics-js-service-worker) can be used in serverless runtimes like Cloudflare Workers or Vercel Edge functions.
-
-For more details, see:
-
-- [Vercel Edge Usage](https://github.com/rudderlabs/rudder-sdk-js/blob/main/examples/serverless/USAGE.md)
-- [Cloudflare Worker Usage](https://github.com/rudderlabs/rudder-sdk-js/blob/main/examples/serverless/USAGE.md)
+If this SDK is useful to you, a star helps more people find it.
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE.md](LICENSE.md) file for details.
-
-## Contribute
-
-We encourage contributions to this project. For detailed guidelines on how to contribute, please refer to [**here**](./CONTRIBUTING.md).
-
-## Contact us
-
-For more information on any of the sections covered in this readme, you can [**contact us**](mailto:%20docs@rudderstack.com) or start a conversation on our [**Slack**](https://resources.rudderstack.com/join-rudderstack-slack) channel.
-
-## Follow Us
-
-- [RudderStack Blog][rudderstack-blog]
-- [Slack][slack]
-- [Twitter][twitter]
-- [LinkedIn][linkedin]
-- [dev.to][devto]
-- [Medium][medium]
-- [YouTube][youtube]
-- [HackerNews][hackernews]
-- [Product Hunt][producthunt]
-
-## :clap: Our Supporters
-
-[![Stargazers repo roster for @rudderlabs/rudder-sdk-js](https://reporoster.com/stars/rudderlabs/rudder-sdk-js)](https://github.com/rudderlabs/rudder-sdk-js/stargazers)
-
-[![Forkers repo roster for @rudderlabs/rudder-sdk-js](https://reporoster.com/forks/rudderlabs/rudder-sdk-js)](https://github.com/rudderlabs/rudder-sdk-js/network/members)
-
-<!----variables---->
-
-[rudderstack-blog]: https://rudderstack.com/blog/
-[slack]: https://resources.rudderstack.com/join-rudderstack-slack
-[twitter]: https://twitter.com/rudderstack
-[linkedin]: https://www.linkedin.com/company/rudderlabs/
-[devto]: https://dev.to/rudderstack
-[medium]: https://rudderstack.medium.com/
-[youtube]: https://www.youtube.com/channel/UCgV-B77bV_-LOmKYHw8jvBw
-[hackernews]: https://news.ycombinator.com/item?id=21081756
-[producthunt]: https://www.producthunt.com/posts/rudderstack
+The JavaScript SDK is released under the [MIT License](LICENSE.md).

@@ -40,3 +40,7 @@
 ## SDK-7262 — Manual Npm Package Deprecations
 
 - npm package deprecations are maintainer-operated for exact package versions with interactive npm login and 2FA, not CI-driven. The former `scripts/deprecate-beta-packages.sh` was removed because it wrote a token into npm configuration.
+
+## MAR-3379 — Browser SDK README Import Examples
+
+- Use the named `RudderAnalytics` export in both ESM and CommonJS examples for `@rudderstack/analytics-js`: `packages/analytics-js/src/index.ts` exports it by name, and the package root exports support both `import` and `require`. Avoid presenting the CommonJS constructor as a default export.
