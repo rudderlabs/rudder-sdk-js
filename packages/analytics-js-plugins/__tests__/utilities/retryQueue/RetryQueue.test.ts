@@ -2281,11 +2281,12 @@ describe('Queue', () => {
           ['a', 5000],
           ['b', 5001],
         ]);
-        const writes = setStorageEntry.mock.calls.length;
-        jest.advanceTimersByTime(1000);
+        setStorageEntry.mockClear();
+        // Long enough for 'a' and 'b' to become due
+        jest.advanceTimersByTime(6000);
 
         expect(processHead).toHaveBeenCalledTimes(1);
-        expect(setStorageEntry).toHaveBeenCalledTimes(writes);
+        expect(setStorageEntry.mock.calls.filter(([name]) => name !== 'ack')).toEqual([]);
         expect(getSentItems(processQueueCb)).toEqual(['in flight 1', 'in flight 2']);
       });
 
@@ -2344,28 +2345,101 @@ describe('Queue', () => {
       expect(getQueued()).toEqual(entries);
     });
 
-    it('should go back to the usual delay when the attempt fails', () => {
-      queue.backoff.jitter = 0;
-      const processQueueCb = jest.fn(fail);
-      queue.processQueueCb = processQueueCb;
-      queue.start();
-      queue.addItem('a');
+    describe('when the early attempt fails', () => {
+      const RETRY_DELAY = 60000;
+      let failWith: (retryReason?: string) => void;
+      let processQueueCb: jest.Mock;
+      const getDelays = () => getQueued().map(({ time }) => time - schedule.now());
 
-      queue.retryNow();
+      beforeEach(() => {
+        processQueueCb = jest.fn((_, done) => {
+          failWith = retryReason =>
+            done(new Error('failed'), retryReason ? { retryReason } : undefined);
+        });
+        queue.processQueueCb = processQueueCb;
+        // Every normal delay is RETRY_DELAY
+        queue.backoff = {
+          minRetryDelay: RETRY_DELAY,
+          maxRetryDelay: RETRY_DELAY,
+          factor: 1,
+          jitter: 0,
+        };
+        queue.start();
+        queue.enqueue({
+          ...queue.genQueueItem('a'),
+          attemptNumber: 1,
+          time: schedule.now() + 5000,
+        });
+      });
 
-      expect(processQueueCb).toHaveBeenCalledTimes(2);
-      expect(getQueued()).toEqual([
-        expect.objectContaining({
-          item: 'a',
-          attemptNumber: 2,
-          time: schedule.now() + queue.getDelay(2),
-        }),
-      ]);
+      it.each([undefined, 'client-network', 'client-timeout', 'server-0'])(
+        'should keep the original retry time if there is no response again (%s)',
+        retryReason => {
+          queue.retryNow();
+          jest.advanceTimersByTime(1000);
+          failWith(retryReason);
 
-      jest.advanceTimersByTime(queue.getDelay(2) - 1);
-      expect(processQueueCb).toHaveBeenCalledTimes(2);
-      jest.advanceTimersByTime(1);
-      expect(processQueueCb).toHaveBeenCalledTimes(3);
+          expect(getDelays()).toEqual([4000]);
+          expect(getQueued()[0]?.attemptNumber).toBe(2);
+
+          // Only the early attempt gets the original time
+          jest.advanceTimersByTime(4000);
+          expect(processQueueCb).toHaveBeenCalledTimes(2);
+          failWith(retryReason);
+          expect(getDelays()).toEqual([RETRY_DELAY]);
+        },
+      );
+
+      it('should retry right away, once, if the original retry time has passed', () => {
+        queue.retryNow();
+        jest.advanceTimersByTime(30000);
+        failWith('client-timeout');
+
+        expect(processQueueCb).toHaveBeenCalledTimes(2);
+        failWith('client-timeout');
+        expect(processQueueCb).toHaveBeenCalledTimes(2);
+        expect(getDelays()).toEqual([RETRY_DELAY]);
+      });
+
+      it('should use the new retry time if it is earlier than the original one', () => {
+        queue.backoff.minRetryDelay = 2000;
+        queue.retryNow();
+        failWith();
+
+        expect(getDelays()).toEqual([2000]);
+      });
+
+      it('should keep the original retry time over several early attempts', () => {
+        [1000, 1000, 1000].forEach(ms => {
+          queue.retryNow();
+          queue.retryNow();
+          jest.advanceTimersByTime(ms);
+          failWith();
+        });
+
+        expect(processQueueCb).toHaveBeenCalledTimes(3);
+        expect(getDelays()).toEqual([2000]);
+      });
+
+      it.each(['server-429', 'server-503'])(
+        'should use the usual delay if the server answers (%s)',
+        retryReason => {
+          queue.retryNow();
+          failWith(retryReason);
+
+          expect(getDelays()).toEqual([RETRY_DELAY]);
+        },
+      );
+
+      it('should use the usual delay for an entry that was already due', () => {
+        queue.setStorageEntry('queue', [
+          { ...(getQueued()[0] as QueueItem), time: schedule.now() },
+        ]);
+        queue.retryNow();
+        failWith();
+
+        expect(getDelays()).toEqual([RETRY_DELAY]);
+      });
     });
 
     it('should drop the entry when the attempt fails and no retries are left', () => {

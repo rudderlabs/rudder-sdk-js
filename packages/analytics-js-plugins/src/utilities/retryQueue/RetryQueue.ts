@@ -63,6 +63,9 @@ const groupByIdentifier = (items: QueueItem[]): QueueItem[][] => {
   return Array.from(groups.values());
 };
 
+// 'server-0' means that there was no response
+const isAnsweredByServer = (retryReason?: string) => /^server-[1-9]/.test(retryReason as string);
+
 const RETRY_QUEUE = 'RetryQueue';
 
 // Ids of the queues currently running on this page, keyed by queue name.
@@ -487,14 +490,21 @@ class RetryQueue implements IQueue<QueueItemData> {
       reclaimed,
       retryReason,
       identifier,
+      originalTime,
     } = qItem;
     // Increment the attempt number as we're about to retry
     const attemptNumberToUse = attemptNumber + 1;
     if (this.shouldRetry(item, attemptNumberToUse)) {
+      let time = this.schedule.now() + this.getDelay(attemptNumberToUse);
+      // An early attempt that got no response must not push back the retry it replaced
+      if (isDefined(originalTime) && !isAnsweredByServer(retryReason)) {
+        time = Math.min(time, originalTime as number);
+      }
+
       this.enqueue({
         item,
         attemptNumber: attemptNumberToUse,
-        time: this.schedule.now() + this.getDelay(attemptNumberToUse),
+        time,
         id: id ?? generateUUID(),
         type,
         firstAttemptedAt,
@@ -735,12 +745,11 @@ class RetryQueue implements IQueue<QueueItemData> {
         this.maxItems - Object.keys(this.getStorageEntry(QueueStatuses.IN_PROGRESS) ?? {}).length;
       queue.forEach(entry => {
         // The queue is sorted by time, so the entries that are already due take the slots first
-        // 'server-0' also means that there was no response
-        if (
-          freeSlots > 0 &&
-          (entry.time <= now || !/^server-[1-9]/.test(entry.retryReason as string))
-        ) {
-          entry.time = Math.min(entry.time, now);
+        if (freeSlots > 0 && (entry.time <= now || !isAnsweredByServer(entry.retryReason))) {
+          if (entry.time > now) {
+            entry.originalTime = entry.time;
+            entry.time = now;
+          }
           freeSlots -= 1;
         }
       });

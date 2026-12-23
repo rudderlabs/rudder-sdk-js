@@ -17,6 +17,8 @@ export type QueueItem<T = QueueItemData> = {
   firstAttemptedAt?: number;
   reclaimed?: boolean;
   retryReason?: string;
+  // Set only when `retryNow` brings the item forward: when it was due before that
+  originalTime?: number;
   // Queue metadata used for batching. It is never sent.
   identifier?: string;
 };
