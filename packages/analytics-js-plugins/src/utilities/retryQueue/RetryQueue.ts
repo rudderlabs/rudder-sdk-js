@@ -419,14 +419,30 @@ class RetryQueue implements IQueue<QueueItemData> {
     let queue =
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
 
-    if (this.maxItems > 1) {
-      queue = queue.slice(-(this.maxItems - 1));
-    } else {
-      queue = [];
-    }
-
     queue.push(curEntry);
     queue = queue.sort(sortByTime);
+
+    let excess = queue.length - this.maxItems;
+    if (excess > 0) {
+      const now = this.schedule.now();
+      let freeSlots = this.scheduleTimeoutActive
+        ? this.maxItems - Object.keys(this.getStorageEntry(QueueStatuses.IN_PROGRESS) ?? {}).length
+        : 0;
+      queue = queue.filter(entry => {
+        // The due entries come first. Those that get a free slot below need no place in the queue
+        if (freeSlots > 0 && entry.time <= now) {
+          freeSlots -= 1;
+          excess -= 1;
+          return true;
+        }
+        // Drop the oldest entries, but never the new one
+        if (excess > 0 && entry !== curEntry) {
+          excess -= 1;
+          return false;
+        }
+        return true;
+      });
+    }
 
     this.setStorageEntry(QueueStatuses.QUEUE, queue);
 

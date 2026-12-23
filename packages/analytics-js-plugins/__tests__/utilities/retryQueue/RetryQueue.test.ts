@@ -2763,6 +2763,77 @@ describe('Queue', () => {
     });
   });
 
+  describe.each([1, 3])('when the waiting list is full, with maxItems %i', maxItems => {
+    const names = (prefix: string) => Array.from({ length: maxItems }, (_, i) => `${prefix}${i}`);
+    const getSentItems = () => (queue.processQueueCb as jest.Mock).mock.calls.map(([item]) => item);
+    const getWaitingItems = () =>
+      (queue.getStorageEntry(QueueStatuses.QUEUE) as QueueItem[]).map(({ item }) => item);
+    let finish: Record<string, DoneCallback>;
+
+    beforeEach(() => {
+      finish = {};
+      queue.processQueueCb = jest.fn((item, done) => {
+        finish[item as string] = done;
+      });
+      queue.maxItems = maxItems;
+      queue.start();
+      names('sent').forEach(item => queue.addItem(item));
+    });
+
+    const fillWaitingList = (delay = 0) =>
+      names('waiting').forEach((item, i) =>
+        queue.enqueue({ ...queue.genQueueItem(item), time: schedule.now() + delay + i }),
+      );
+
+    it('should send the oldest waiting entry, not drop it, when a request fails', () => {
+      fillWaitingList();
+
+      finish.sent0!(new Error('failed'));
+
+      expect(getSentItems()).toEqual([...names('sent'), 'waiting0']);
+      expect(getWaitingItems()).toEqual([...names('waiting').slice(1), 'sent0']);
+    });
+
+    it('should send the oldest waiting entry, not drop it, when an item is added as a slot frees up', () => {
+      fillWaitingList();
+      jest.setSystemTime(schedule.now() + maxItems);
+
+      finish.sent0!(null);
+      queue.addItem('new');
+
+      expect(getSentItems()).toEqual([...names('sent'), 'waiting0']);
+      expect(getWaitingItems()).toEqual([...names('waiting').slice(1), 'new']);
+    });
+
+    it('should not drop an entry that is not due when the added item can be sent', () => {
+      fillWaitingList(500);
+
+      finish.sent0!(null);
+      queue.addItem('new');
+
+      expect(getSentItems()).toEqual([...names('sent'), 'new']);
+      expect(getWaitingItems()).toEqual(names('waiting'));
+    });
+
+    it('should drop the oldest waiting entry, not the added item, when no slot is free', () => {
+      fillWaitingList(500);
+
+      queue.addItem('new');
+
+      expect(getSentItems()).toEqual(names('sent'));
+      expect(getWaitingItems()).toEqual(['new', ...names('waiting').slice(1)]);
+    });
+
+    it('should drop the oldest waiting entry when a request fails and no waiting entry is due', () => {
+      fillWaitingList(500);
+
+      finish.sent0!(new Error('failed'));
+
+      expect(getSentItems()).toEqual(names('sent'));
+      expect(getWaitingItems()).toEqual([...names('waiting').slice(1), 'sent0']);
+    });
+  });
+
   it('should configure batch mode as per options', () => {
     let batchQueue = new RetryQueue(
       'batchQueue',
