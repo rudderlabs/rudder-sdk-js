@@ -418,10 +418,10 @@ describe('Queue', () => {
     });
 
     it('should not drop a waiting retry when a batch is split between identifiers', () => {
-      const batchQueue = createBatchQueue(
-        jest.fn((item, done) => done(item[0] === 'fails' ? new Error('failed') : undefined)),
-        2,
+      const processQueueCb = jest.fn((item, done) =>
+        done(item[0] === 'fails' ? new Error('failed') : undefined),
       );
+      const batchQueue = createBatchQueue(processQueueCb, 2);
       batchQueue.start();
       batchQueue.addItem('fails', 'visitor-1');
       batchQueue.flushBatch();
@@ -432,6 +432,7 @@ describe('Queue', () => {
       batchQueue.flushBatch();
       batchQueue.stop();
 
+      expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual([['fails'], ['a'], ['b']]);
       expect(getItems(batchQueue, 'queue')).toEqual([['fails']]);
     });
 
