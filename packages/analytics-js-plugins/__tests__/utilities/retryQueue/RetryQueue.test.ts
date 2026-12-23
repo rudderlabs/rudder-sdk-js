@@ -417,6 +417,24 @@ describe('Queue', () => {
       expect(getItems(batchQueue, 'queue')).toEqual([['a'], ['b']]);
     });
 
+    it('should not drop a waiting retry when a batch is split between identifiers', () => {
+      const batchQueue = createBatchQueue(
+        jest.fn((item, done) => done(item[0] === 'fails' ? new Error('failed') : undefined)),
+        2,
+      );
+      batchQueue.start();
+      batchQueue.addItem('fails', 'visitor-1');
+      batchQueue.flushBatch();
+      expect(getItems(batchQueue, 'queue')).toEqual([['fails']]);
+
+      batchQueue.addItem('a', 'visitor-1');
+      batchQueue.addItem('b', 'visitor-2');
+      batchQueue.flushBatch();
+      batchQueue.stop();
+
+      expect(getItems(batchQueue, 'queue')).toEqual([['fails']]);
+    });
+
     it('should mark only the batches with all reclaimed items as reclaimed', () => {
       const batchQueue = createBatchQueue();
 
