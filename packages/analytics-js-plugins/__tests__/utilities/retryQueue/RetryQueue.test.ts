@@ -95,6 +95,38 @@ describe('Queue', () => {
     });
   });
 
+  it('should pass the reason of the last failure to the retry', () => {
+    const processQueueCb = jest
+      .fn()
+      .mockImplementationOnce((item, done) =>
+        done(new Error('503'), { retryReason: 'server-503' }),
+      );
+    const retryQueue = new RetryQueue(
+      'test-retry-reason',
+      {},
+      processQueueCb,
+      defaultStoreManager,
+      undefined,
+      defaultLogger,
+    );
+    retryQueue.schedule = schedule;
+
+    retryQueue.addItem('test-item');
+    retryQueue.start();
+    jest.advanceTimersByTime(retryQueue.getDelay(1) * 2);
+
+    expect(processQueueCb).toHaveBeenCalledTimes(2);
+    expect(processQueueCb.mock.calls[1][2]).toMatchObject({
+      retryAttemptNumber: 1,
+      retryReason: 'server-503',
+    });
+    // Another tab that takes over this unfinished retry must not send the reason of an older failure
+    expect(Object.values(retryQueue.getStorageEntry('inProgress') as any)).toEqual([
+      expect.not.objectContaining({ retryReason: expect.anything() }),
+    ]);
+    retryQueue.stop();
+  });
+
   it('should add an item to the batch queue in batch mode', () => {
     const batchQueue = new RetryQueue(
       'test',
@@ -812,8 +844,9 @@ describe('Queue', () => {
       {
         item: 'a',
         time: 0,
-        attemptNumber: 0,
+        attemptNumber: 1,
         type: 'Single',
+        retryReason: 'server-503',
       },
       {
         item: ['b', 'c'],
@@ -843,14 +876,14 @@ describe('Queue', () => {
 
     expect(queue.processQueueCb).toHaveBeenCalledTimes(4);
     expect(queue.processQueueCb).toHaveBeenNthCalledWith(1, 'a', expect.any(Function), {
-      retryAttemptNumber: 0,
+      retryAttemptNumber: 1,
       maxRetryAttempts: Infinity,
       willBeRetried: true,
       timeSinceFirstAttempt: expect.any(Number),
       timeSinceLastAttempt: expect.any(Number),
       reclaimed: true,
       isPageAccessible: true,
-      retryReason: 'client-network',
+      retryReason: 'server-503',
     });
     expect(queue.processQueueCb).toHaveBeenNthCalledWith(2, ['b', 'c'], expect.any(Function), {
       retryAttemptNumber: 0,
