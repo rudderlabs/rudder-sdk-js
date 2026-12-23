@@ -844,7 +844,7 @@ describe('Queue', () => {
       {
         item: 'a',
         time: 0,
-        attemptNumber: 0,
+        attemptNumber: 1,
         type: 'Single',
         retryReason: 'server-503',
       },
@@ -876,7 +876,7 @@ describe('Queue', () => {
 
     expect(queue.processQueueCb).toHaveBeenCalledTimes(4);
     expect(queue.processQueueCb).toHaveBeenNthCalledWith(1, 'a', expect.any(Function), {
-      retryAttemptNumber: 0,
+      retryAttemptNumber: 1,
       maxRetryAttempts: Infinity,
       willBeRetried: true,
       timeSinceFirstAttempt: expect.any(Number),
