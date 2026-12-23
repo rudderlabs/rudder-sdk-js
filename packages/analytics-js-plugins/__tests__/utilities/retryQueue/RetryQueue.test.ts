@@ -1507,7 +1507,8 @@ describe('Queue', () => {
       retryReason: 'client-network',
     });
     expect(queue.processQueueCb).toHaveBeenCalledWith('a', expect.any(Function), {
-      retryAttemptNumber: 0,
+      // The in-progress copy is kept, as that request may have been sent
+      retryAttemptNumber: 1,
       maxRetryAttempts: Infinity,
       willBeRetried: true,
       timeSinceFirstAttempt: expect.any(Number),
@@ -1517,7 +1518,7 @@ describe('Queue', () => {
       retryReason: 'client-network',
     });
     expect(queue.processQueueCb).toHaveBeenCalledWith('b', expect.any(Function), {
-      retryAttemptNumber: 0,
+      retryAttemptNumber: 1,
       maxRetryAttempts: Infinity,
       willBeRetried: true,
       timeSinceFirstAttempt: expect.any(Number),
@@ -1634,7 +1635,7 @@ describe('Queue', () => {
     jest.advanceTimersByTime(queue.timeouts.reclaimTimer + queue.timeouts.reclaimWait * 2);
 
     expect(queue.processQueueCb).toHaveBeenCalledTimes(3);
-    expect(queue.processQueueCb).toHaveBeenCalledWith('a', expect.any(Function), {
+    expect(queue.processQueueCb).toHaveBeenNthCalledWith(2, 'a', expect.any(Function), {
       retryAttemptNumber: 0,
       maxRetryAttempts: Infinity,
       willBeRetried: true,
@@ -1644,7 +1645,7 @@ describe('Queue', () => {
       isPageAccessible: true,
       retryReason: 'client-network',
     });
-    expect(queue.processQueueCb).toHaveBeenCalledWith('b', expect.any(Function), {
+    expect(queue.processQueueCb).toHaveBeenNthCalledWith(1, 'b', expect.any(Function), {
       retryAttemptNumber: 1,
       maxRetryAttempts: Infinity,
       willBeRetried: true,
@@ -1654,7 +1655,7 @@ describe('Queue', () => {
       isPageAccessible: true,
       retryReason: 'client-network',
     });
-    expect(queue.processQueueCb).toHaveBeenCalledWith('c', expect.any(Function), {
+    expect(queue.processQueueCb).toHaveBeenNthCalledWith(3, 'c', expect.any(Function), {
       retryAttemptNumber: 0,
       maxRetryAttempts: Infinity,
       willBeRetried: true,
@@ -1663,6 +1664,141 @@ describe('Queue', () => {
       reclaimed: true,
       isPageAccessible: true,
       retryReason: 'client-network',
+    });
+  });
+
+  describe('when a batch fills up during the reclaim', () => {
+    const batchEntry = (item: string[], id: string) => ({
+      item,
+      time: 0,
+      attemptNumber: 0,
+      type: 'Batch',
+      id,
+    });
+    const singleEntry = (item: string, id = item) => ({
+      item,
+      time: 0,
+      attemptNumber: 0,
+      type: 'Single',
+      id,
+    });
+
+    const abandonQueue = (entries: Record<string, any>) => {
+      const abandoned = new Store(
+        {
+          name: 'test',
+          id: 'fake-id',
+          validKeys: QueueStatuses,
+          errorHandler: defaultStoreManager.errorHandler,
+          logger: defaultStoreManager.logger,
+        },
+        defaultLocalStorage,
+        defaultPluginsManager,
+      );
+      abandoned.set(QueueStatuses.ACK, -15000);
+      Object.keys(entries).forEach(key => abandoned.set(key, entries[key]));
+    };
+
+    const startBatchingQueue = (processQueueCb: jest.Mock, maxItems?: number) => {
+      queue = new RetryQueue(
+        'test',
+        { maxItems, batch: { enabled: true, maxItems: 2 } },
+        processQueueCb,
+        defaultStoreManager,
+        undefined,
+        defaultLogger,
+      );
+      queue.schedule = schedule;
+      queue.start();
+    };
+
+    const waitForReclaim = () =>
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimer + queue.timeouts.reclaimWait * 2);
+
+    const getAttempts = () =>
+      (queue.processQueueCb as jest.Mock).mock.calls.map(([item, , info]) => [
+        item,
+        info.retryAttemptNumber,
+      ]);
+
+    it('should not lose a batch that has to wait', () => {
+      const pendingCallbacks: (() => void)[] = [];
+      startBatchingQueue(
+        jest.fn((item, done) => pendingCallbacks.push(done)),
+        1, // only one request can be in progress
+      );
+      queue.addItem('own-1');
+      queue.addItem('own-2');
+      abandonQueue({ [QueueStatuses.BATCH_QUEUE]: [singleEntry('a'), singleEntry('b')] });
+      waitForReclaim();
+      expect(getAttempts()).toEqual([[['own-1', 'own-2'], 0]]);
+
+      pendingCallbacks.forEach(done => done());
+      jest.advanceTimersByTime(100);
+
+      expect(getAttempts()).toEqual([
+        [['own-1', 'own-2'], 0],
+        [['a', 'b'], 0],
+      ]);
+    });
+
+    it('should not lose the retry of a batch that fails right away', () => {
+      startBatchingQueue(
+        jest.fn((item, done, info) =>
+          done(info.retryAttemptNumber === 0 ? new Error('failed') : undefined),
+        ),
+      );
+      abandonQueue({ [QueueStatuses.BATCH_QUEUE]: [singleEntry('a'), singleEntry('b')] });
+      waitForReclaim();
+      jest.advanceTimersByTime(queue.getDelay(1) + 100);
+
+      expect(getAttempts()).toEqual([
+        [['a', 'b'], 0],
+        [['a', 'b'], 1],
+      ]);
+    });
+
+    it('should not send its own due item twice', () => {
+      startBatchingQueue(jest.fn((item, done) => done()));
+      abandonQueue({ [QueueStatuses.BATCH_QUEUE]: [singleEntry('a'), singleEntry('b')] });
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimer + queue.timeouts.reclaimWait * 2 - 1);
+
+      // A retry falls due, but the reclaim runs before the late timer that would send it
+      queue.setStorageEntry(QueueStatuses.QUEUE, [batchEntry(['own-1', 'own-2'], 'own-batch')]);
+      jest.advanceTimersByTime(100);
+
+      expect(getAttempts()).toEqual([
+        [['own-1', 'own-2'], 0],
+        [['a', 'b'], 0],
+      ]);
+    });
+
+    it('should send the in-progress, queued and batch queue items in that order when they exceed maxItems', () => {
+      startBatchingQueue(
+        jest.fn((item, done) => done()),
+        2,
+      );
+      abandonQueue({
+        [QueueStatuses.BATCH_QUEUE]: [singleEntry('i'), singleEntry('j')],
+        [QueueStatuses.QUEUE]: [
+          batchEntry(['e', 'f'], 'batch-3'),
+          batchEntry(['g', 'h'], 'batch-4'),
+        ],
+        [QueueStatuses.IN_PROGRESS]: {
+          'task-0': batchEntry(['a', 'b'], 'batch-1'),
+          'task-1': batchEntry(['c', 'd'], 'batch-2'),
+        },
+      });
+      waitForReclaim();
+      jest.advanceTimersByTime(100);
+
+      expect(getAttempts()).toEqual([
+        [['a', 'b'], 1],
+        [['c', 'd'], 1],
+        [['e', 'f'], 0],
+        [['g', 'h'], 0],
+        [['i', 'j'], 0],
+      ]);
     });
   });
 

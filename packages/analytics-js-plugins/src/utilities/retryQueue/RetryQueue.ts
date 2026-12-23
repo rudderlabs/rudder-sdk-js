@@ -781,17 +781,22 @@ class RetryQueue implements IQueue<QueueItemData> {
       }
     };
 
+    // The in-progress items are the oldest, so they go first. As the queue is abandoned,
+    // they have all failed: retry them immediately and increment the attempt#
+    addConcatQueue(their.inProgress, 1);
+
     // add their queue to ours, resetting run-time to immediate and copying the attempt#
     addConcatQueue(their.queue, 0);
 
-    // Process batch queue items
+    // Process batch queue items. The batches they fill are added to our copy of the queue and
+    // not enqueued, as the save below would overwrite them
     if (this.batch.enabled) {
       their.batchQueue.forEach((el: QueueItem) => {
         const id = el.id ?? generateUUID();
         if (trackMessageIds.includes(id)) {
           // duplicated event
         } else {
-          this.enqueue({
+          const batchEntry = this.handleNewItemForBatch({
             ...el,
             id,
             retryReason: el.retryReason,
@@ -800,6 +805,9 @@ class RetryQueue implements IQueue<QueueItemData> {
             type: el.type ?? SINGLE_QUEUE_ITEM_TYPE,
             time: this.schedule.now(),
           });
+          if (batchEntry) {
+            our.queue.push(batchEntry);
+          }
           trackMessageIds.push(id);
         }
       });
@@ -807,9 +815,6 @@ class RetryQueue implements IQueue<QueueItemData> {
       // if batching is not enabled in the current instance, add those items to the main queue directly
       addConcatQueue(their.batchQueue, 0);
     }
-
-    // if the queue is abandoned, all the in-progress are failed. retry them immediately and increment the attempt#
-    addConcatQueue(their.inProgress, 1);
 
     our.queue.sort(sortByTime);
 
