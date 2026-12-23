@@ -269,6 +269,39 @@ describe('Queue', () => {
     expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([]);
   });
 
+  it('should not drop the buffered batch when an oversized event splits it at maxItems 1', () => {
+    const pendingCallbacks: DoneCallback[] = [];
+    const processQueueCb = jest.fn((item, done) => pendingCallbacks.push(done));
+    queue = new RetryQueue(
+      'test',
+      { maxItems: 1, batch: { enabled: true, maxItems: 3, maxSize: 10 } },
+      processQueueCb,
+      defaultStoreManager,
+      undefined,
+      undefined,
+      items => items.join('').length,
+    );
+    queue.schedule = schedule;
+    queue.start();
+
+    // The only request slot is taken
+    queue.addItem('in-flight-1');
+    const oversized = 'x'.repeat(11);
+    queue.addItem('a');
+    queue.addItem(oversized);
+
+    for (let n = 0; n < 3; n += 1) {
+      pendingCallbacks.splice(0).forEach(done => done());
+      jest.advanceTimersByTime(100);
+    }
+
+    expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual([
+      ['in-flight-1'],
+      ['a'],
+      [oversized],
+    ]);
+  });
+
   it('should flush queued batch events', () => {
     const batchQueue = new RetryQueue(
       'test',
@@ -328,12 +361,15 @@ describe('Queue', () => {
   });
 
   describe('batching with identifiers', () => {
-    const createBatchQueue = (processQueueCb = jest.fn()) => {
+    const createBatchQueue = (processQueueCb = jest.fn(), maxItems?: number) => {
       const batchQueue = new RetryQueue(
         'test',
-        { batch: { enabled: true, maxItems: 3 } },
+        { maxItems, batch: { enabled: true, maxItems: 3, maxSize: 10 } },
         processQueueCb,
         defaultStoreManager,
+        undefined,
+        undefined,
+        items => items.join('').length,
       );
       batchQueue.schedule = schedule;
       return batchQueue;
@@ -353,6 +389,32 @@ describe('Queue', () => {
 
       expect(getItems(batchQueue, 'queue')).toEqual([['a', 'c'], ['b']]);
       expect(getItems(batchQueue, 'batchQueue')).toEqual([]);
+    });
+
+    it('should apply the size limit to the items of each identifier', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.addItem('aaaaaa', 'visitor-1');
+      batchQueue.addItem('bbbbbb', 'visitor-2');
+      expect(getItems(batchQueue, 'queue')).toEqual([]);
+
+      batchQueue.addItem('cccc', 'visitor-2');
+      expect(getItems(batchQueue, 'queue')).toEqual([['aaaaaa'], ['bbbbbb', 'cccc']]);
+
+      batchQueue.addItem('dddddd', 'visitor-1');
+      batchQueue.addItem('eeeeee', 'visitor-1');
+      expect(getItems(batchQueue, 'queue')).toEqual([['aaaaaa'], ['bbbbbb', 'cccc'], ['dddddd']]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual(['eeeeee']);
+    });
+
+    it('should not drop the batch of an identifier when a flush sends several at maxItems 1', () => {
+      const batchQueue = createBatchQueue(jest.fn(), 1);
+
+      batchQueue.addItem('a', 'visitor-1');
+      batchQueue.addItem('b', 'visitor-2');
+      batchQueue.flushBatch();
+
+      expect(getItems(batchQueue, 'queue')).toEqual([['a'], ['b']]);
     });
 
     it('should mark only the batches with all reclaimed items as reclaimed', () => {

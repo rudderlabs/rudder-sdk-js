@@ -307,7 +307,7 @@ class RetryQueue implements IQueue<QueueItemData> {
 
         this.setStorageEntry(QueueStatuses.BATCH_QUEUE, []);
 
-        batchEntries.forEach(batchEntry => this.pushToMainQueue(batchEntry));
+        this.pushToMainQueue(batchEntries);
       }
       this.batchingInProgress = false;
 
@@ -367,7 +367,9 @@ class RetryQueue implements IQueue<QueueItemData> {
     }
 
     // when batching is enabled, `curEntries` could be empty if the batch criteria is not met
-    curEntries.forEach(curEntry => this.pushToMainQueue(curEntry));
+    if (curEntries.length > 0) {
+      this.pushToMainQueue(curEntries);
+    }
   }
 
   /**
@@ -417,11 +419,11 @@ class RetryQueue implements IQueue<QueueItemData> {
     return curEntries;
   }
 
-  pushToMainQueue(curEntry: QueueItem<QueueItemData>) {
+  pushToMainQueue(curEntries: QueueItem<QueueItemData>[]) {
     let queue =
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
 
-    queue.push(curEntry);
+    queue.push(...curEntries);
     queue = queue.sort(sortByTime);
 
     let excess = queue.length - this.maxItems;
@@ -437,8 +439,8 @@ class RetryQueue implements IQueue<QueueItemData> {
           excess -= 1;
           return true;
         }
-        // Drop the oldest entries, but never the new one
-        if (excess > 0 && entry !== curEntry) {
+        // Drop the oldest entries, but never the new ones
+        if (excess > 0 && !curEntries.includes(entry)) {
           excess -= 1;
           return false;
         }
@@ -580,8 +582,13 @@ class RetryQueue implements IQueue<QueueItemData> {
     let sizeCriteriaExceeded = false;
     const configuredBatchMaxSize = this.batch?.maxSize as number;
     if (isDefined(configuredBatchMaxSize) && isDefined(this.batchSizeCalcCb)) {
-      const curBatchSize = (this.batchSizeCalcCb as QueueBatchItemsSizeCalculatorCallback)(
-        batchItems.map(queueItem => queueItem.item),
+      // Items with different identifiers are sent separately, so the largest group counts
+      const curBatchSize = Math.max(
+        ...groupByIdentifier(batchItems).map(group =>
+          (this.batchSizeCalcCb as QueueBatchItemsSizeCalculatorCallback)(
+            group.map(queueItem => queueItem.item),
+          ),
+        ),
       );
 
       sizeCriteriaMet = curBatchSize === configuredBatchMaxSize;
