@@ -2423,6 +2423,143 @@ describe('Queue', () => {
     });
   });
 
+  describe('when every request slot is taken', () => {
+    let finish: Record<string, DoneCallback>;
+    let processQueueCb: jest.Mock;
+    const getSentItems = () => processQueueCb.mock.calls.map(([item]) => item);
+    const wait = (item: string, delay = 0) =>
+      queue.enqueue({ ...queue.genQueueItem(item), time: schedule.now() + delay });
+
+    beforeEach(() => {
+      finish = {};
+      processQueueCb = jest.fn((item, done) => {
+        finish[item] = done;
+      });
+      queue.processQueueCb = processQueueCb;
+      queue.maxItems = 2;
+      queue.start();
+      queue.addItem('a');
+      queue.addItem('b');
+    });
+
+    it.each([
+      ['already due', 0],
+      ['due later', 500],
+    ])('should not run or write to the storage while an entry waits (%s)', (_, delay) => {
+      wait('c', delay);
+      const processHead = jest.spyOn(queue, 'processHead');
+      const setStorageEntry = jest.spyOn(queue, 'setStorageEntry');
+
+      jest.advanceTimersByTime(1000);
+
+      expect(processHead).not.toHaveBeenCalled();
+      expect(setStorageEntry).not.toHaveBeenCalled();
+
+      finish.a!(null);
+      jest.advanceTimersByTime(0);
+      expect(getSentItems()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('should send the waiting entry when a request fails and will be retried', () => {
+      wait('c');
+
+      finish.a!(new Error('failed'));
+      jest.advanceTimersByTime(0);
+
+      expect(getSentItems()).toEqual(['a', 'b', 'c']);
+      expect(size(queue)).toEqual({ queue: 1, inProgress: 2 });
+    });
+
+    it('should send the waiting entry when a request fails and no retries are left', () => {
+      queue.maxAttempts = 0;
+      wait('c');
+
+      finish.a!(new Error('failed'));
+      jest.advanceTimersByTime(0);
+
+      expect(getSentItems()).toEqual(['a', 'b', 'c']);
+      expect(size(queue)).toEqual({ queue: 0, inProgress: 2 });
+    });
+
+    it('should send the waiting entry when the process function throws', () => {
+      wait('c');
+      wait('d');
+      processQueueCb.mockImplementationOnce(() => {
+        throw new Error('failed');
+      });
+
+      finish.a!(null);
+      jest.advanceTimersByTime(1);
+
+      expect(getSentItems()).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    it('should keep the delay of an entry that is not due when a slot frees up', () => {
+      wait('c', 500);
+
+      finish.a!(null);
+      jest.advanceTimersByTime(499);
+      expect(getSentItems()).toEqual(['a', 'b']);
+      jest.advanceTimersByTime(1);
+      expect(getSentItems()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('should not send the waiting entry after the queue is stopped, until it is started again', () => {
+      wait('c');
+      queue.stop();
+
+      finish.a!(null);
+      jest.advanceTimersByTime(1000);
+      expect(getSentItems()).toEqual(['a', 'b']);
+
+      queue.start();
+      expect(getSentItems()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('should send the entries taken over from a closed tab, in order, as the slots free up', () => {
+      const closedTab = new Store(
+        {
+          name: 'test',
+          id: 'closed-tab',
+          validKeys: QueueStatuses,
+          errorHandler: defaultStoreManager.errorHandler,
+          logger: defaultStoreManager.logger,
+        },
+        defaultLocalStorage,
+        defaultPluginsManager,
+      );
+      closedTab.set(QueueStatuses.IN_PROGRESS, { id: { item: 'c', attemptNumber: 0, time: 0 } });
+      closedTab.set(QueueStatuses.QUEUE, [{ item: 'd', attemptNumber: 0, time: 0 }]);
+
+      queue.reclaim(closedTab);
+      expect(getSentItems()).toEqual(['a', 'b']);
+
+      finish.a!(null);
+      jest.advanceTimersByTime(0);
+      expect(getSentItems()).toEqual(['a', 'b', 'c']);
+
+      finish.b!(null);
+      jest.advanceTimersByTime(1);
+      expect(getSentItems()).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    it('should not process an entry inside another one when they finish synchronously', () => {
+      const steps: string[] = [];
+      wait('c');
+      wait('d');
+      processQueueCb.mockImplementation((item, done) => {
+        steps.push(`${item} start`);
+        done(null);
+        steps.push(`${item} end`);
+      });
+
+      finish.a!(null);
+      jest.advanceTimersByTime(1);
+
+      expect(steps).toEqual(['c start', 'c end', 'd start', 'd end']);
+    });
+  });
+
   it('should configure batch mode as per options', () => {
     let batchQueue = new RetryQueue(
       'batchQueue',

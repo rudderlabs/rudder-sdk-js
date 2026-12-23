@@ -552,7 +552,7 @@ class RetryQueue implements IQueue<QueueItemData> {
     this.schedule.cancel(this.processId);
 
     // Pop the head off the queue
-    let queue =
+    const queue =
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
     const now = this.schedule.now();
     const toRun: InProgressQueueItem[] = [];
@@ -570,6 +570,9 @@ class RetryQueue implements IQueue<QueueItemData> {
         delete inProgress[id];
 
         this.setStorageEntry(QueueStatuses.IN_PROGRESS, inProgress);
+
+        // An entry may be waiting for the slot that just got free
+        this.scheduleProcessHead();
 
         if (err) {
           this.requeue({
@@ -692,16 +695,27 @@ class RetryQueue implements IQueue<QueueItemData> {
       }
     });
 
-    // re-read the queue in case the process function finished immediately or added another item
-    queue =
-      (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
+    this.scheduleProcessHead();
+  }
+
+  /**
+   * Schedules the next run for when the first entry is due.
+   * While every slot is taken, nothing is scheduled: the next request to finish does it.
+   */
+  scheduleProcessHead() {
     this.schedule.cancel(this.processId);
 
-    if (queue.length > 0) {
-      const nextProcessExecutionTime = (queue[0] as QueueItem).time - now;
+    const queue = (this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[];
+    const inProgress = this.getStorageEntry(QueueStatuses.IN_PROGRESS) ?? {};
+
+    if (
+      this.scheduleTimeoutActive &&
+      queue.length > 0 &&
+      Object.keys(inProgress).length < this.maxItems
+    ) {
       this.processId = this.schedule.run(
         this.processHead,
-        nextProcessExecutionTime,
+        (queue[0] as QueueItem).time - this.schedule.now(),
         ScheduleModes.ASAP,
       );
     }
@@ -716,7 +730,7 @@ class RetryQueue implements IQueue<QueueItemData> {
     if (this.scheduleTimeoutActive) {
       const queue = (this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[];
       const now = this.schedule.now();
-      // More due entries than free slots would make processHead run in a loop
+      // Only bring forward the entries that can be sent now
       let freeSlots =
         this.maxItems - Object.keys(this.getStorageEntry(QueueStatuses.IN_PROGRESS) ?? {}).length;
       queue.forEach(entry => {
