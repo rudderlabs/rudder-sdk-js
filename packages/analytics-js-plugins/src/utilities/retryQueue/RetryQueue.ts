@@ -588,24 +588,12 @@ class RetryQueue implements IQueue<QueueItemData> {
       sizeCriteriaExceeded = curBatchSize > configuredBatchMaxSize;
     }
 
-    if (sizeCriteriaExceeded) {
-      // A single event that exceeds maxSize on its own cannot be split further;
-      // dispatch it immediately instead of leaving it stranded until the flush timer.
-      if (batchItems.length === 1) {
-        return {
-          criteriaMet: true,
-          criteriaExceeded: false,
-        };
-      }
-      return {
-        criteriaMet: false,
-        criteriaExceeded: true,
-      };
-    }
+    // An event that is over the size limit on its own can't be split, so it's sent at once
+    const canSplit = sizeCriteriaExceeded && batchItems.length > 1;
 
     return {
-      criteriaMet: lengthCriteriaMet || sizeCriteriaMet,
-      criteriaExceeded: false,
+      criteriaMet: !canSplit && (lengthCriteriaMet || sizeCriteriaMet || sizeCriteriaExceeded),
+      criteriaExceeded: canSplit,
     };
   }
 
