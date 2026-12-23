@@ -501,6 +501,41 @@ describe('Queue', () => {
       expect(getItems(batchQueue, 'queue')).toEqual([['fails']]);
     });
 
+    it.each([
+      [3, ['w1', 'w2', 'w3']],
+      [2, ['w1', 'w2', 'w3']],
+      [1, [['b'.repeat(12)], 'w2', 'w3']],
+      [0, [['aaaaaa'], ['b'.repeat(12)], 'w3']],
+    ])(
+      'should keep both parts of a split when the waiting list is full and %i slots are free',
+      (freeSlots, waiting) => {
+        const processQueueCb = jest.fn();
+        const batchQueue = createBatchQueue(processQueueCb, 3);
+        batchQueue.start();
+        for (let i = freeSlots; i < 3; i += 1) {
+          batchQueue.addItem('busy');
+          batchQueue.flushBatch();
+        }
+        batchQueue.setStorageEntry(
+          'queue',
+          ['w1', 'w2', 'w3'].map((item, i) => ({
+            ...batchQueue.genQueueItem(item),
+            time: schedule.now() + 500 + i,
+          })),
+        );
+        processQueueCb.mockClear();
+
+        batchQueue.addItem('aaaaaa');
+        batchQueue.addItem('b'.repeat(12));
+        batchQueue.stop();
+
+        expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual(
+          [['aaaaaa'], ['b'.repeat(12)]].slice(0, freeSlots),
+        );
+        expect(getItems(batchQueue, 'queue')).toEqual(waiting);
+      },
+    );
+
     it('should mark only the batches with all reclaimed items as reclaimed', () => {
       const batchQueue = createBatchQueue();
 
