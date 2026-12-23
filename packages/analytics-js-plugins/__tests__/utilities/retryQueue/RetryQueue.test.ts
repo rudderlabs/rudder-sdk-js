@@ -302,6 +302,36 @@ describe('Queue', () => {
     ]);
   });
 
+  it('should not drop the second batch of a split when the first one has to be retried', () => {
+    const pendingCallbacks: DoneCallback[] = [];
+    const processQueueCb = jest.fn((item, done) => pendingCallbacks.push(done));
+    queue = new RetryQueue(
+      'test',
+      { maxItems: 1, batch: { enabled: true, maxItems: 2, maxSize: 10 } },
+      processQueueCb,
+      defaultStoreManager,
+      undefined,
+      undefined,
+      items => items.join('').length,
+    );
+    queue.schedule = schedule;
+    queue.start();
+
+    queue.addItem('aaaaaa');
+    queue.addItem('bbbbbb');
+    queue.flushBatch();
+    pendingCallbacks.shift()!(new Error('failed'), { retryReason: 'server-503' });
+    jest.advanceTimersByTime(100);
+    pendingCallbacks.shift()?.();
+    jest.advanceTimersByTime(queue.getDelay(1) * 2);
+
+    expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual([
+      ['aaaaaa'],
+      ['bbbbbb'],
+      ['aaaaaa'],
+    ]);
+  });
+
   it('should flush queued batch events', () => {
     const batchQueue = new RetryQueue(
       'test',

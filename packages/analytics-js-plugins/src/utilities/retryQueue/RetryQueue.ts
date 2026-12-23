@@ -392,7 +392,7 @@ class RetryQueue implements IQueue<QueueItemData> {
       if (batchDispatchInfo.criteriaMet || batchDispatchInfo.criteriaExceeded) {
         const batches: QueueItem[][] = [];
         if (batchDispatchInfo.criteriaExceeded) {
-          batches.push(batchQueue.slice(0, batchQueue.length - 1));
+          batches.push(batchQueue.slice(0, -1));
           batchQueue = [entry];
         }
 
