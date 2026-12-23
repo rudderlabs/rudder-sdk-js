@@ -796,7 +796,7 @@ class RetryQueue implements IQueue<QueueItemData> {
         if (trackMessageIds.includes(id)) {
           // duplicated event
         } else {
-          const batchEntry = this.handleNewItemForBatch({
+          const batchEntries = this.handleNewItemForBatch({
             ...el,
             id,
             retryReason: el.retryReason,
@@ -805,9 +805,7 @@ class RetryQueue implements IQueue<QueueItemData> {
             type: el.type ?? SINGLE_QUEUE_ITEM_TYPE,
             time: this.schedule.now(),
           });
-          if (batchEntry) {
-            our.queue.push(batchEntry);
-          }
+          our.queue.push(...batchEntries);
           trackMessageIds.push(id);
         }
       });

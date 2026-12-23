@@ -1800,6 +1800,66 @@ describe('Queue', () => {
         [['i', 'j'], 0],
       ]);
     });
+
+    it('should split the unfinished batch items of a reclaimed queue by identifier', () => {
+      startBatchingQueue(
+        jest.fn((item, done) => done()),
+        2,
+      );
+      const visitor = (item: string, identifier: string) => ({ ...singleEntry(item), identifier });
+      abandonQueue({
+        [QueueStatuses.BATCH_QUEUE]: [visitor('i', 'v1'), visitor('j', 'v2'), visitor('k', 'v1')],
+        [QueueStatuses.QUEUE]: [
+          batchEntry(['e', 'f'], 'batch-3'),
+          batchEntry(['g', 'h'], 'batch-4'),
+        ],
+        [QueueStatuses.IN_PROGRESS]: {
+          'task-0': batchEntry(['a', 'b'], 'batch-1'),
+          'task-1': batchEntry(['c', 'd'], 'batch-2'),
+        },
+      });
+      waitForReclaim();
+      jest.advanceTimersByTime(100);
+      const sentBeforeFlush = [
+        [['a', 'b'], 1],
+        [['c', 'd'], 1],
+        [['e', 'f'], 0],
+        [['g', 'h'], 0],
+        [['i'], 0],
+        [['j'], 0],
+      ];
+      expect(getAttempts()).toEqual(sentBeforeFlush);
+      expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([
+        expect.objectContaining({ item: 'k', identifier: 'v1' }),
+      ]);
+      queue.flushBatch();
+      expect(getAttempts()).toEqual([...sentBeforeFlush, [['k'], 0]]);
+      expect(queue.getStorageEntry(QueueStatuses.QUEUE)).toEqual([]);
+    });
+
+    it('should keep the batch of another identifier formed while reclaiming', () => {
+      const pending: (() => void)[] = [];
+      startBatchingQueue(
+        jest.fn((item, done) => pending.push(done)),
+        1,
+      );
+      queue.addItem('own-1', 'v1');
+      queue.addItem('own-2', 'v1');
+      queue.addItem('own-3', 'v1');
+      abandonQueue({
+        [QueueStatuses.BATCH_QUEUE]: [{ ...singleEntry('a'), identifier: 'v2' }],
+      });
+      waitForReclaim();
+      for (let n = 0; n < 5; n += 1) {
+        pending.splice(0).forEach(done => done());
+        jest.advanceTimersByTime(100);
+      }
+      expect(getAttempts()).toEqual([
+        [['own-1', 'own-2'], 0],
+        [['own-3'], 0],
+        [['a'], 0],
+      ]);
+    });
   });
 
   describe('while using in memory engine', () => {
