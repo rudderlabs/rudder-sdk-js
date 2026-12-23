@@ -52,6 +52,17 @@ import { DEFAULT_RETRY_REASON } from '../constants';
 
 const sortByTime = (a: QueueItem, b: QueueItem) => a.time - b.time;
 
+// A batch must only contain items with the same identifier
+const groupByIdentifier = (items: QueueItem[]): QueueItem[][] => {
+  const groups = new Map<string | undefined, QueueItem[]>();
+  items.forEach(queueItem => {
+    const group = groups.get(queueItem.identifier) ?? [];
+    group.push(queueItem);
+    groups.set(queueItem.identifier, group);
+  });
+  return Array.from(groups.values());
+};
+
 const RETRY_QUEUE = 'RetryQueue';
 
 // Ids of the queues currently running on this page, keyed by queue name.
@@ -287,14 +298,16 @@ class RetryQueue implements IQueue<QueueItemData> {
       if (batchQueue.length > 0) {
         batchQueue = batchQueue.slice(-batchQueue.length);
 
-        const batchEntry = this.genQueueItem(
-          batchQueue.map(queueItem => queueItem.item),
-          BATCH_QUEUE_ITEM_TYPE,
+        const batchEntries = groupByIdentifier(batchQueue).map(group =>
+          this.genQueueItem(
+            group.map(queueItem => queueItem.item),
+            BATCH_QUEUE_ITEM_TYPE,
+          ),
         );
 
         this.setStorageEntry(QueueStatuses.BATCH_QUEUE, []);
 
-        this.pushToMainQueue(batchEntry);
+        batchEntries.forEach(batchEntry => this.pushToMainQueue(batchEntry));
       }
       this.batchingInProgress = false;
 
@@ -346,26 +359,24 @@ class RetryQueue implements IQueue<QueueItemData> {
   }
 
   enqueue(entry: QueueItem<QueueItemData>) {
-    let curEntry: QueueItem<QueueItemData> | undefined;
+    let curEntries: QueueItem<QueueItemData>[];
     if (this.batch.enabled && entry.type === SINGLE_QUEUE_ITEM_TYPE) {
-      curEntry = this.handleNewItemForBatch(entry);
+      curEntries = this.handleNewItemForBatch(entry);
     } else {
-      curEntry = entry;
+      curEntries = [entry];
     }
 
-    // when batching is enabled, `curEntry` could be `undefined` if the batch criteria is not met
-    if (curEntry) {
-      this.pushToMainQueue(curEntry);
-    }
+    // when batching is enabled, `curEntries` could be empty if the batch criteria is not met
+    curEntries.forEach(curEntry => this.pushToMainQueue(curEntry));
   }
 
   /**
    * Handles a new item added to the retry queue when batching is enabled
    * @param entry New item added to the retry queue
-   * @returns Undefined or batch entry object
+   * @returns Batch entries, one for each identifier. Empty if the batch criteria is not met
    */
   handleNewItemForBatch(entry: QueueItem<QueueItemData>) {
-    let curEntry: QueueItem<QueueItemData> | undefined;
+    let curEntries: QueueItem<QueueItemData>[] = [];
     let batchQueue =
       (this.getStorageEntry(QueueStatuses.BATCH_QUEUE) as Nullable<QueueItem[]>) ?? [];
 
@@ -388,13 +399,13 @@ class RetryQueue implements IQueue<QueueItemData> {
 
         // Don't make any batch request if there are no items
         if (batchEntries.length > 0) {
-          const isReclaimed = batchEntries.every(queueItem => queueItem.reclaimed);
-          const batchItems = batchEntries.map(queueItem => queueItem.item);
-          if (isReclaimed) {
-            curEntry = this.genQueueItem(batchItems, BATCH_QUEUE_ITEM_TYPE, true);
-          } else {
-            curEntry = this.genQueueItem(batchItems, BATCH_QUEUE_ITEM_TYPE);
-          }
+          curEntries = groupByIdentifier(batchEntries).map(group =>
+            this.genQueueItem(
+              group.map(queueItem => queueItem.item),
+              BATCH_QUEUE_ITEM_TYPE,
+              group.every(queueItem => queueItem.reclaimed) || undefined,
+            ),
+          );
         }
 
         // re-attach the timeout handler
@@ -407,7 +418,7 @@ class RetryQueue implements IQueue<QueueItemData> {
 
     // update the batch queue
     this.setStorageEntry(QueueStatuses.BATCH_QUEUE, batchQueue);
-    return curEntry;
+    return curEntries;
   }
 
   pushToMainQueue(curEntry: QueueItem<QueueItemData>) {
@@ -434,9 +445,10 @@ class RetryQueue implements IQueue<QueueItemData> {
    * Adds an item to the queue
    *
    * @param {Object} itemData The item to process
+   * @param {String} [identifier] Items with different identifiers are not batched together
    */
-  addItem(itemData: QueueItemData) {
-    this.enqueue(this.genQueueItem(itemData));
+  addItem(itemData: QueueItemData, identifier?: string) {
+    this.enqueue({ ...this.genQueueItem(itemData), identifier });
   }
 
   /**
@@ -474,6 +486,7 @@ class RetryQueue implements IQueue<QueueItemData> {
       lastAttemptedAt,
       reclaimed,
       retryReason,
+      identifier,
     } = qItem;
     // Increment the attempt number as we're about to retry
     const attemptNumberToUse = attemptNumber + 1;
@@ -488,6 +501,7 @@ class RetryQueue implements IQueue<QueueItemData> {
         lastAttemptedAt,
         reclaimed,
         retryReason,
+        identifier,
       });
     } else {
       // Discard item
@@ -599,6 +613,7 @@ class RetryQueue implements IQueue<QueueItemData> {
           firstAttemptedAt: el.firstAttemptedAt,
           lastAttemptedAt: el.lastAttemptedAt,
           reclaimed: el.reclaimed,
+          identifier: el.identifier,
         };
 
         enqueueItem(el, id);
@@ -780,6 +795,7 @@ class RetryQueue implements IQueue<QueueItemData> {
             firstAttemptedAt: el.firstAttemptedAt,
             lastAttemptedAt: el.lastAttemptedAt,
             retryReason: el.retryReason,
+            identifier: el.identifier,
             // Mark the item as reclaimed from local storage
             reclaimed: true,
           });
@@ -809,7 +825,7 @@ class RetryQueue implements IQueue<QueueItemData> {
         if (trackMessageIds.includes(id)) {
           // duplicated event
         } else {
-          const batchEntry = this.handleNewItemForBatch({
+          const batchEntries = this.handleNewItemForBatch({
             ...el,
             id,
             retryReason: el.retryReason,
@@ -818,9 +834,7 @@ class RetryQueue implements IQueue<QueueItemData> {
             type: el.type ?? SINGLE_QUEUE_ITEM_TYPE,
             time: this.schedule.now(),
           });
-          if (batchEntry) {
-            our.queue.push(batchEntry);
-          }
+          our.queue.push(...batchEntries);
           trackMessageIds.push(id);
         }
       });

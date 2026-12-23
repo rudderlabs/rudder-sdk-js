@@ -47,12 +47,18 @@ var queue = new RetryQueue('my_queue_name', options, (item, done) => {
 queue.start();
 ```
 
-### .addItem(item)
+### .addItem(item, [identifier])
 
 Adds an item to the queue
 
 ```javascript
 queue.addItem({ a: 'b' });
+```
+
+When batching is enabled, items with different identifiers are never put in the same batch.
+
+```javascript
+queue.addItem({ a: 'b' }, 'visitor-1');
 ```
 
 ### .getDelay `(attemptNumber) -> ms`

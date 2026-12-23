@@ -171,11 +171,16 @@ const XhrQueue = (): ExtensionPlugin => ({
         AnonymousId: toBase64(event.anonymousId),
       };
 
-      eventsQueue.addItem({
-        url,
-        headers,
-        event,
-      } as XHRRetryQueueItemData);
+      eventsQueue.addItem(
+        {
+          url,
+          headers,
+          event,
+        } as XHRRetryQueueItemData,
+        // The headers of a batch are taken from its first event.
+        // So, all the events in it must have the same anonymousId.
+        event.anonymousId,
+      );
     },
   },
 });

@@ -89,13 +89,16 @@ describe('XhrQueue', () => {
 
     (XhrQueue()?.dataplaneEventsQueue as ExtensionPoint).enqueue?.(state, queue, event);
 
-    expect(addItemSpy).toHaveBeenCalledWith({
-      url: 'https://sampleurl.com/v1/track',
-      headers: {
-        AnonymousId: 'c2FtcGxlQW5vbklk', // Base64 encoded anonymousId
+    expect(addItemSpy).toHaveBeenCalledWith(
+      {
+        url: 'https://sampleurl.com/v1/track',
+        headers: {
+          AnonymousId: 'c2FtcGxlQW5vbklk', // Base64 encoded anonymousId
+        },
+        event: mergeDeepRight(event, { sentAt: 'sample_timestamp' }),
       },
-      event: mergeDeepRight(event, { sentAt: 'sample_timestamp' }),
-    });
+      'sampleAnonId',
+    );
 
     addItemSpy.mockRestore();
   });
@@ -218,6 +221,7 @@ describe('XhrQueue', () => {
         time: 1 + 1000 * 2 ** 0, // this is the delay calculation in RetryQueue
         type: 'Single',
         retryReason: 'server-429', // Retry reason should be preserved
+        identifier: 'sampleAnonId',
       },
     ]);
 
@@ -337,6 +341,62 @@ describe('XhrQueue', () => {
     queue.clear();
   });
 
+  it('should send events of different visitors in separate batches', () => {
+    state.loadOptions.value.queueOptions = { batch: { enabled: true } };
+    const eventsQueue = XhrQueue()?.dataplaneEventsQueue as ExtensionPoint;
+    const queue = eventsQueue.init?.(state, defaultHttpClient, defaultStoreManager) as RetryQueue;
+
+    ['visitor-1', 'visitor-2', 'visitor-1'].forEach((anonymousId, index) => {
+      eventsQueue.enqueue?.(state, queue, {
+        type: 'track',
+        anonymousId,
+        messageId: `message-${index}`,
+      } as unknown as RudderEvent);
+    });
+    queue.flushBatch();
+    queue.start();
+
+    const requests = defaultHttpClient.getAsyncData.mock.calls.map(([{ options }]) => options);
+    expect(requests.map(({ headers }) => headers.AnonymousId)).toEqual([
+      'dmlzaXRvci0x', // Base64 encoded visitor-1
+      'dmlzaXRvci0y', // Base64 encoded visitor-2
+    ]);
+    // Only the events are sent, without the identifier the queue uses for batching
+    expect(requests.map(({ data }) => JSON.parse(data))).toEqual([
+      {
+        batch: [
+          {
+            type: 'track',
+            anonymousId: 'visitor-1',
+            messageId: 'message-0',
+            sentAt: 'sample_timestamp',
+          },
+          {
+            type: 'track',
+            anonymousId: 'visitor-1',
+            messageId: 'message-2',
+            sentAt: 'sample_timestamp',
+          },
+        ],
+        sentAt: 'sample_timestamp',
+      },
+      {
+        batch: [
+          {
+            type: 'track',
+            anonymousId: 'visitor-2',
+            messageId: 'message-1',
+            sentAt: 'sample_timestamp',
+          },
+        ],
+        sentAt: 'sample_timestamp',
+      },
+    ]);
+
+    // Clear the queue to avoid affecting other tests
+    queue.clear();
+  });
+
   it('should handle timeout errors and set retry reason as client-timeout', () => {
     // Mock getAsyncData to return a timeout error
     defaultHttpClient.getAsyncData.mockImplementationOnce(({ callback }) => {
@@ -398,6 +458,7 @@ describe('XhrQueue', () => {
         time: 1 + 1000 * 2 ** 0, // this is the delay calculation in RetryQueue
         type: 'Single',
         retryReason: 'client-timeout', // Retry reason should be client-timeout for timeout errors
+        identifier: 'sampleAnonId',
       },
     ]);
   });
@@ -505,6 +566,7 @@ describe('XhrQueue', () => {
         time: 1 + 1000 * 2 ** 0,
         type: 'Single',
         retryReason: 'client-network', // Default retry reason when no status is available
+        identifier: 'sampleAnonId',
       },
     ]);
 

@@ -263,6 +263,108 @@ describe('Queue', () => {
     expect(batchQueue.getStorageEntry('queue')).toEqual([]);
   });
 
+  describe('batching with identifiers', () => {
+    const createBatchQueue = (processQueueCb = jest.fn()) => {
+      const batchQueue = new RetryQueue(
+        'test',
+        { batch: { enabled: true, maxItems: 3 } },
+        processQueueCb,
+        defaultStoreManager,
+      );
+      batchQueue.schedule = schedule;
+      return batchQueue;
+    };
+
+    const getItems = (batchQueue: RetryQueue, name: string) =>
+      (batchQueue.getStorageEntry(name) as QueueItem<QueueItemData>[]).map(({ item }) => item);
+
+    it('should split the items by identifier when the batch criteria is met', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.addItem('a', 'visitor-1');
+      batchQueue.addItem('b', 'visitor-2');
+      expect(getItems(batchQueue, 'queue')).toEqual([]);
+
+      batchQueue.addItem('c', 'visitor-1');
+
+      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'c'], ['b']]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual([]);
+    });
+
+    it('should mark only the batches with all reclaimed items as reclaimed', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.enqueue({
+        ...batchQueue.genQueueItem('a'),
+        identifier: 'visitor-1',
+        reclaimed: true,
+      });
+      batchQueue.addItem('b', 'visitor-2');
+      batchQueue.addItem('c', 'visitor-2');
+
+      expect(batchQueue.getStorageEntry('queue')).toEqual([
+        expect.objectContaining({ item: ['a'], reclaimed: true }),
+        expect.not.objectContaining({ reclaimed: true }),
+      ]);
+    });
+
+    it('should not mix identifiers when failed items are batched again during a flush', () => {
+      // Single items fail synchronously, so they're batched again while the flush is in progress
+      const processQueueCb = jest.fn((item, done) =>
+        done(Array.isArray(item) ? null : new Error('failed')),
+      );
+      const batchQueue = createBatchQueue(processQueueCb);
+      batchQueue.start();
+      batchQueue.addItem('d', 'visitor-2');
+      batchQueue.setStorageEntry('queue', [
+        { ...batchQueue.genQueueItem('a'), identifier: 'visitor-1' },
+        { ...batchQueue.genQueueItem('b'), identifier: 'visitor-1' },
+        { ...batchQueue.genQueueItem('c'), identifier: 'visitor-2' },
+      ]);
+
+      batchQueue.flushBatch();
+      batchQueue.flushBatch();
+      batchQueue.stop();
+
+      const batches = processQueueCb.mock.calls.map(([item]) => item).filter(Array.isArray);
+      expect(batches).toHaveLength(3);
+      expect(batches).toEqual(expect.arrayContaining([['a', 'b'], ['c'], ['d']]));
+      expect(getItems(batchQueue, 'queue')).toEqual([]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual([]);
+    });
+
+    it('should not batch items with and without an identifier together', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.addItem('a');
+      batchQueue.addItem('b', 'visitor-1');
+      batchQueue.addItem('c');
+
+      expect(getItems(batchQueue, 'queue')).toEqual([['a', 'c'], ['b']]);
+    });
+
+    it('should retain the identifier when an in-progress item is taken over and retried', () => {
+      // The donor never finishes processing its item
+      queue.processQueueCb = jest.fn();
+      queue.addItem('a', 'visitor-1');
+      queue.start();
+      queue.stop();
+
+      const batchQueue = createBatchQueue(jest.fn((item, done) => done(new Error('failed'))));
+      jest.advanceTimersByTime(batchQueue.timeouts.reclaimTimeout);
+      batchQueue.start();
+      jest.advanceTimersByTime(
+        batchQueue.timeouts.reclaimTimer + batchQueue.timeouts.reclaimWait * 2,
+      );
+      batchQueue.stop();
+
+      // The failed item is batched again along with its identifier
+      expect(batchQueue.getStorageEntry('batchQueue')).toEqual([
+        expect.objectContaining({ item: 'a', reclaimed: true, identifier: 'visitor-1' }),
+      ]);
+    });
+  });
+
   it('should run a task', () => {
     queue.start();
 
@@ -1696,6 +1798,66 @@ describe('Queue', () => {
         [['e', 'f'], 0],
         [['g', 'h'], 0],
         [['i', 'j'], 0],
+      ]);
+    });
+
+    it('should split the unfinished batch items of a reclaimed queue by identifier', () => {
+      startBatchingQueue(
+        jest.fn((item, done) => done()),
+        2,
+      );
+      const visitor = (item: string, identifier: string) => ({ ...singleEntry(item), identifier });
+      abandonQueue({
+        [QueueStatuses.BATCH_QUEUE]: [visitor('i', 'v1'), visitor('j', 'v2'), visitor('k', 'v1')],
+        [QueueStatuses.QUEUE]: [
+          batchEntry(['e', 'f'], 'batch-3'),
+          batchEntry(['g', 'h'], 'batch-4'),
+        ],
+        [QueueStatuses.IN_PROGRESS]: {
+          'task-0': batchEntry(['a', 'b'], 'batch-1'),
+          'task-1': batchEntry(['c', 'd'], 'batch-2'),
+        },
+      });
+      waitForReclaim();
+      jest.advanceTimersByTime(100);
+      const sentBeforeFlush = [
+        [['a', 'b'], 1],
+        [['c', 'd'], 1],
+        [['e', 'f'], 0],
+        [['g', 'h'], 0],
+        [['i'], 0],
+        [['j'], 0],
+      ];
+      expect(getAttempts()).toEqual(sentBeforeFlush);
+      expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([
+        expect.objectContaining({ item: 'k', identifier: 'v1' }),
+      ]);
+      queue.flushBatch();
+      expect(getAttempts()).toEqual([...sentBeforeFlush, [['k'], 0]]);
+      expect(queue.getStorageEntry(QueueStatuses.QUEUE)).toEqual([]);
+    });
+
+    it('should keep the batch of another identifier formed while reclaiming', () => {
+      const pending: (() => void)[] = [];
+      startBatchingQueue(
+        jest.fn((item, done) => pending.push(done)),
+        1,
+      );
+      queue.addItem('own-1', 'v1');
+      queue.addItem('own-2', 'v1');
+      queue.addItem('own-3', 'v1');
+      abandonQueue({
+        [QueueStatuses.BATCH_QUEUE]: [{ ...singleEntry('a'), identifier: 'v2' }],
+      });
+      waitForReclaim();
+      for (let n = 0; n < 5; n += 1) {
+        pending.splice(0).forEach(done => done());
+        jest.advanceTimersByTime(100);
+      }
+      expect(getAttempts()).toEqual([
+        [['own-1', 'own-2'], 0],
+        [['own-3'], 0],
+        [['a'], 0],
       ]);
     });
   });
