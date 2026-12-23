@@ -134,6 +134,9 @@ const XhrQueue = (): ExtensionPlugin => ({
         },
       );
 
+      // Don't let events that never reached the server wait out their retry delay once back online
+      globalThis.addEventListener('online', () => eventsQueue.retryNow());
+
       return eventsQueue;
     },
 

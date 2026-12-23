@@ -512,6 +512,70 @@ describe('XhrQueue', () => {
     queue.clear();
   });
 
+  describe('when the browser comes back online', () => {
+    const event = {
+      type: 'track',
+      event: 'test',
+      anonymousId: 'sampleAnonId',
+      messageId: 'test',
+    } as unknown as RudderEvent;
+    const getAsyncData = jest.fn(({ callback }) => {
+      callback(false, { error: { message: 'Network Error' } });
+    });
+    let queue: RetryQueue;
+
+    beforeEach(() => {
+      // Queues left running by the other tests also listen to the event, so don't share their storage
+      state.lifecycle.writeKey.value = 'onlineWriteKey';
+      const extensionPoint = XhrQueue().dataplaneEventsQueue as ExtensionPoint;
+      queue = extensionPoint.init?.(
+        state,
+        { ...defaultHttpClient, getAsyncData },
+        defaultStoreManager,
+      ) as RetryQueue;
+      extensionPoint.enqueue?.(state, queue, event);
+    });
+
+    afterEach(() => {
+      queue.stop();
+      queue.clear();
+    });
+
+    it('should retry a failed event right away', () => {
+      queue.start();
+      globalThis.dispatchEvent(new Event('offline'));
+      expect(getAsyncData).toHaveBeenCalledTimes(1);
+
+      globalThis.dispatchEvent(new Event('online'));
+
+      expect(getAsyncData).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['a failure without a response', { xhr: { status: 0 } }, 2],
+      ['a timeout', { xhr: { status: 0 }, timedOut: true }, 2],
+      ['a 429 response', { xhr: { status: 429 } }, 1],
+      ['a 503 response', { xhr: { status: 503 } }, 1],
+    ])('should handle %s', (_, details, expectedCalls) => {
+      getAsyncData.mockImplementationOnce(({ callback }) => {
+        callback(false, { error: { message: 'Failed' }, ...details });
+      });
+      queue.start();
+
+      globalThis.dispatchEvent(new Event('online'));
+
+      expect(getAsyncData).toHaveBeenCalledTimes(expectedCalls);
+    });
+
+    it('should not send anything if the queue is not started', () => {
+      globalThis.dispatchEvent(new Event('online'));
+      expect(getAsyncData).not.toHaveBeenCalled();
+
+      queue.start();
+      expect(getAsyncData).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('should prioritize timeout reason over server status when both are present', () => {
     // Mock getAsyncData to return both timeout and status code
     defaultHttpClient.getAsyncData.mockImplementationOnce(({ callback }) => {

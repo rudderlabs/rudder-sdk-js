@@ -692,6 +692,35 @@ class RetryQueue implements IQueue<QueueItemData> {
     }
   }
 
+  /**
+   * Makes the waiting entries whose last attempt got no response due now, and processes the queue.
+   * Entries the server answered (e.g., 429 or 5xx) and those beyond the free slots keep their delay.
+   * Does nothing if the queue is not started.
+   */
+  retryNow() {
+    if (this.scheduleTimeoutActive) {
+      const queue = (this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[];
+      const now = this.schedule.now();
+      // More due entries than free slots would make processHead run in a loop
+      let freeSlots =
+        this.maxItems - Object.keys(this.getStorageEntry(QueueStatuses.IN_PROGRESS) ?? {}).length;
+      queue.forEach(entry => {
+        // The queue is sorted by time, so the entries that are already due take the slots first
+        // 'server-0' also means that there was no response
+        if (
+          freeSlots > 0 &&
+          (entry.time <= now || !/^server-[1-9]/.test(entry.retryReason as string))
+        ) {
+          entry.time = Math.min(entry.time, now);
+          freeSlots -= 1;
+        }
+      });
+      queue.sort(sortByTime);
+      this.setStorageEntry(QueueStatuses.QUEUE, queue);
+      this.processHead();
+    }
+  }
+
   // Ack continuously to prevent other tabs from claiming our queue
   ack() {
     this.setStorageEntry(QueueStatuses.ACK, this.schedule.now());
