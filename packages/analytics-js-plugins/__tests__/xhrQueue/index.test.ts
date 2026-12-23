@@ -627,6 +627,7 @@ describe('XhrQueue', () => {
       globalThis.dispatchEvent(new Event('online'));
 
       expect(getAsyncData).toHaveBeenCalledTimes(expectedCalls);
+      expect(queue.getStorageEntry('queue')).toHaveLength(1);
     });
 
     it('should not send anything if the queue is not started', () => {

@@ -151,7 +151,7 @@ queue.stop();
 
 ### .retryNow
 
-Retries the waiting items right away, up to the number of free slots (`maxItems` minus the items in progress and those already due). The rest keep their delay, and so do items whose last attempt was answered by the server (for example, with 429 or 5xx). Does nothing if the queue is not started. `XhrQueue` calls it when the browser comes back online.
+Retries the waiting items right away, up to the number of free slots (`maxItems` minus the items in progress and those already due). The rest keep their delay, and so do items whose last attempt was answered by the server (for example, with 429 or 5xx). The early attempt counts towards `maxAttempts`. If it gets no response either, the item goes back to its original retry time, or is retried right away if that time has passed. Does nothing if the queue is not started. `XhrQueue` calls it when the browser comes back online.
 
 ```javascript
 queue.retryNow();

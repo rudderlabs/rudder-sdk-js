@@ -63,6 +63,9 @@ const groupByIdentifier = (items: QueueItem[]): QueueItem[][] => {
   return Array.from(groups.values());
 };
 
+// 'server-0' means that there was no response
+const isAnsweredByServer = (retryReason?: string) => /^server-[1-9]/.test(retryReason as string);
+
 const RETRY_QUEUE = 'RetryQueue';
 
 // Ids of the queues currently running on this page, keyed by queue name.
@@ -487,14 +490,21 @@ class RetryQueue implements IQueue<QueueItemData> {
       reclaimed,
       retryReason,
       identifier,
+      originalTime,
     } = qItem;
     // Increment the attempt number as we're about to retry
     const attemptNumberToUse = attemptNumber + 1;
     if (this.shouldRetry(item, attemptNumberToUse)) {
+      let time = this.schedule.now() + this.getDelay(attemptNumberToUse);
+      // An early attempt that got no response must not push back the retry it replaced
+      if (isDefined(originalTime) && !isAnsweredByServer(retryReason)) {
+        time = Math.min(time, originalTime as number);
+      }
+
       this.enqueue({
         item,
         attemptNumber: attemptNumberToUse,
-        time: this.schedule.now() + this.getDelay(attemptNumberToUse),
+        time,
         id: id ?? generateUUID(),
         type,
         firstAttemptedAt,
@@ -552,7 +562,7 @@ class RetryQueue implements IQueue<QueueItemData> {
     this.schedule.cancel(this.processId);
 
     // Pop the head off the queue
-    let queue =
+    const queue =
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
     const now = this.schedule.now();
     const toRun: InProgressQueueItem[] = [];
@@ -570,6 +580,9 @@ class RetryQueue implements IQueue<QueueItemData> {
         delete inProgress[id];
 
         this.setStorageEntry(QueueStatuses.IN_PROGRESS, inProgress);
+
+        // An entry may be waiting for the slot that just got free
+        this.scheduleProcessHead();
 
         if (err) {
           this.requeue({
@@ -692,16 +705,27 @@ class RetryQueue implements IQueue<QueueItemData> {
       }
     });
 
-    // re-read the queue in case the process function finished immediately or added another item
-    queue =
-      (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
+    this.scheduleProcessHead();
+  }
+
+  /**
+   * Schedules the next run for when the first entry is due.
+   * While every slot is taken, nothing is scheduled: the next request to finish does it.
+   */
+  scheduleProcessHead() {
     this.schedule.cancel(this.processId);
 
-    if (queue.length > 0) {
-      const nextProcessExecutionTime = (queue[0] as QueueItem).time - now;
+    const queue = (this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[];
+    const inProgress = this.getStorageEntry(QueueStatuses.IN_PROGRESS) ?? {};
+
+    if (
+      this.scheduleTimeoutActive &&
+      queue.length > 0 &&
+      Object.keys(inProgress).length < this.maxItems
+    ) {
       this.processId = this.schedule.run(
         this.processHead,
-        nextProcessExecutionTime,
+        (queue[0] as QueueItem).time - this.schedule.now(),
         ScheduleModes.ASAP,
       );
     }
@@ -716,17 +740,16 @@ class RetryQueue implements IQueue<QueueItemData> {
     if (this.scheduleTimeoutActive) {
       const queue = (this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[];
       const now = this.schedule.now();
-      // More due entries than free slots would make processHead run in a loop
+      // Only bring forward the entries that can be sent now
       let freeSlots =
         this.maxItems - Object.keys(this.getStorageEntry(QueueStatuses.IN_PROGRESS) ?? {}).length;
       queue.forEach(entry => {
         // The queue is sorted by time, so the entries that are already due take the slots first
-        // 'server-0' also means that there was no response
-        if (
-          freeSlots > 0 &&
-          (entry.time <= now || !/^server-[1-9]/.test(entry.retryReason as string))
-        ) {
-          entry.time = Math.min(entry.time, now);
+        if (freeSlots > 0 && (entry.time <= now || !isAnsweredByServer(entry.retryReason))) {
+          if (entry.time > now) {
+            entry.originalTime = entry.time;
+            entry.time = now;
+          }
           freeSlots -= 1;
         }
       });
