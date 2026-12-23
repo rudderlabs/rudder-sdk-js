@@ -587,6 +587,7 @@ class RetryQueue implements IQueue<QueueItemData> {
         item: el.item,
         done: processItemCallback(el, id),
         attemptNumber: el.attemptNumber,
+        retryReason: el.retryReason,
       });
     };
 
@@ -634,10 +635,8 @@ class RetryQueue implements IQueue<QueueItemData> {
         let firstAttemptedAt = now;
         let lastAttemptedAt = now;
         let reclaimed = false;
-        let retryReason = DEFAULT_RETRY_REASON;
 
         if (inProgressItem) {
-          retryReason = inProgressItem.retryReason ?? retryReason;
           firstAttemptedAt = inProgressItem.firstAttemptedAt ?? firstAttemptedAt;
           lastAttemptedAt = inProgressItem.lastAttemptedAt ?? lastAttemptedAt;
 
@@ -668,7 +667,7 @@ class RetryQueue implements IQueue<QueueItemData> {
           timeSinceLastAttempt,
           reclaimed,
           isPageAccessible: this.isPageAccessible,
-          retryReason,
+          retryReason: el.retryReason ?? DEFAULT_RETRY_REASON,
         });
       } catch (err) {
         let errMsg = '';

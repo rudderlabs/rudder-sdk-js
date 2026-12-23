@@ -574,6 +574,39 @@ describe('XhrQueue', () => {
     queue.clear();
   });
 
+  it.each([
+    [{ xhr: { status: 503 } }, 'server-503'],
+    [{ xhr: { status: 0 } }, 'client-network'],
+    [{ xhr: { status: 0 }, timedOut: true }, 'client-timeout'],
+  ])('should send the reason of the last failure (%j) with the retry', (details, reason) => {
+    state.lifecycle.writeKey.value = 'retryReasonWriteKey';
+    const getAsyncData = jest.fn(({ callback }) => {
+      callback(false, { error: { message: 'Failed' }, ...details });
+    });
+    const extensionPoint = XhrQueue().dataplaneEventsQueue as ExtensionPoint;
+    const queue = extensionPoint.init?.(
+      state,
+      { ...defaultHttpClient, getAsyncData },
+      defaultStoreManager,
+    ) as RetryQueue;
+    let now = 1;
+    queue.schedule.now = () => now;
+    extensionPoint.enqueue?.(state, queue, {
+      type: 'track',
+      event: 'test',
+      anonymousId: 'sampleAnonId',
+    } as unknown as RudderEvent);
+
+    queue.start();
+    now += queue.getDelay(1) * 2;
+    queue.processHead();
+
+    expect(getAsyncData).toHaveBeenCalledTimes(2);
+    expect(getAsyncData.mock.calls[1]?.[0].options.headers['Rsa-Retry-Reason']).toBe(reason);
+    queue.stop();
+    queue.clear();
+  });
+
   describe('when the browser comes back online', () => {
     const event = {
       type: 'track',

@@ -19,4 +19,5 @@ export type InProgressQueueItem = {
   item: Record<string, any> | string | number | Record<string, any>[] | string[] | number[];
   done: DoneCallback;
   attemptNumber: number;
+  retryReason?: string;
 };

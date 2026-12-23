@@ -16,6 +16,7 @@ import {
   removeDuplicateSlashes,
   stringifyWithoutCircular,
 } from '../shared-chunks/common';
+import { DEFAULT_RETRY_REASON } from '../utilities/constants';
 import type { QueueProcessCallbackInfo } from '../types/plugins';
 
 const getBatchDeliveryPayload = (
@@ -122,7 +123,11 @@ const getRequestInfo = (
     headers['Rsa-Since-First-Attempt'] = qItemProcessInfo.timeSinceFirstAttempt.toString();
 
     // The reason for the retry
-    headers['Rsa-Retry-Reason'] = qItemProcessInfo.retryReason;
+    // The queue stores 'server-0' if there was no response
+    headers['Rsa-Retry-Reason'] =
+      qItemProcessInfo.retryReason === 'server-0'
+        ? DEFAULT_RETRY_REASON
+        : qItemProcessInfo.retryReason;
   }
 
   return { data, headers, url };
