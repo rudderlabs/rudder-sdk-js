@@ -4,11 +4,14 @@ import type { IStoreManager } from '@rudderstack/analytics-js-common/types/Store
 import type { IErrorHandler } from '@rudderstack/analytics-js-common/types/ErrorHandler';
 import type { ILogger } from '@rudderstack/analytics-js-common/types/Logger';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import { QueueStatuses } from '@rudderstack/analytics-js-common/constants/QueueStatuses';
+import { defaultStoreManager } from '@rudderstack/analytics-js-common/__mocks__/StoreManager';
 import type { QueueProcessCallbackInfo } from '../../src/types/plugins';
 import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger';
 import { defaultErrorHandler } from '@rudderstack/analytics-js-common/__mocks__/ErrorHandler';
 import { resetState, state } from '../../__mocks__/state';
 import BeaconQueue from '../../src/beaconQueue';
+import { MAX_BATCH_PAYLOAD_SIZE_BYTES } from '../../src/beaconQueue/constants';
 
 // Mock the utilities and shared chunks
 jest.mock('../../src/beaconQueue/utilities', () => {
@@ -421,6 +424,87 @@ describe('BeaconQueue Plugin', () => {
       expect(mockEventsQueue.addItem).toHaveBeenCalledWith({
         event: eventToEnqueue,
       });
+    });
+  });
+
+  describe('Batch Dispatch', () => {
+    let queue: RetryQueue;
+    const defaultPayloadImplementation = mockGetBatchDeliveryPayload.getMockImplementation()!;
+    const beaconUtilities = jest.requireActual<{
+      getNormalizedBeaconQueueOptions: typeof getNormalizedBeaconQueueOptions;
+      getBatchDeliveryPayload: typeof getBatchDeliveryPayload;
+    }>('../../src/beaconQueue/utilities');
+
+    beforeEach(() => {
+      const { RetryQueue: ActualRetryQueue } = jest.requireActual<{
+        RetryQueue: typeof RetryQueue;
+      }>('../../src/utilities/retryQueue/RetryQueue');
+      MockRetryQueue.mockImplementationOnce((...args) => new ActualRetryQueue(...args));
+      mockGetNormalizedBeaconQueueOptions.mockImplementationOnce(
+        beaconUtilities.getNormalizedBeaconQueueOptions,
+      );
+      mockGetBatchDeliveryPayload.mockImplementation(beaconUtilities.getBatchDeliveryPayload);
+      mockState.loadOptions.value.beaconQueueOptions = {};
+      queue = plugin.dataplaneEventsQueue.init(
+        mockState,
+        mockHttpClient,
+        defaultStoreManager,
+        mockErrorHandler,
+        mockLogger,
+      );
+      queue.start();
+    });
+
+    afterEach(() => {
+      queue.stop();
+      queue.clear();
+      mockGetBatchDeliveryPayload.mockImplementation(defaultPayloadImplementation);
+    });
+
+    it('should split an over-limit batch at maxItems', () => {
+      const prefix = Array.from({ length: 9 }, (_, index) => ({
+        ...sampleEvent,
+        messageId: `message-${index}`,
+        properties: { test: 'x'.repeat(6 * 1024) },
+      }));
+      const lastEvent = {
+        ...sampleEvent,
+        properties: { test: 'x'.repeat(10 * 1024) },
+      };
+
+      [...prefix, lastEvent].forEach(event =>
+        plugin.dataplaneEventsQueue.enqueue(mockState, queue, event),
+      );
+
+      expect(mockSendBeacon).toHaveBeenCalledTimes(1);
+      expect(mockGetBatchDeliveryPayload).toHaveBeenLastCalledWith(
+        prefix,
+        '2023-01-01T00:00:00Z',
+        mockLogger,
+      );
+      const payload: Blob = mockSendBeacon.mock.calls[0]![1];
+      expect(payload).toBe(mockGetBatchDeliveryPayload.mock.results.at(-1)?.value);
+      expect(payload.size).toBeLessThan(MAX_BATCH_PAYLOAD_SIZE_BYTES);
+      expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([
+        expect.objectContaining({ item: { event: lastEvent } }),
+      ]);
+    });
+
+    it('should immediately dispatch an oversized singleton', () => {
+      const event = {
+        ...sampleEvent,
+        properties: { test: 'x'.repeat(MAX_BATCH_PAYLOAD_SIZE_BYTES + 1) },
+      };
+
+      plugin.dataplaneEventsQueue.enqueue(mockState, queue, event);
+
+      expect(mockSendBeacon).toHaveBeenCalledTimes(1);
+      expect(mockGetBatchDeliveryPayload).toHaveBeenLastCalledWith(
+        [event],
+        '2023-01-01T00:00:00Z',
+        mockLogger,
+      );
+      expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([]);
     });
   });
 

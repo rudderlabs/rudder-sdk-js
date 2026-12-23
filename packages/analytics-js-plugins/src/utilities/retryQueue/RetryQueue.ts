@@ -307,7 +307,7 @@ class RetryQueue implements IQueue<QueueItemData> {
 
         this.setStorageEntry(QueueStatuses.BATCH_QUEUE, []);
 
-        batchEntries.forEach(batchEntry => this.pushToMainQueue(batchEntry));
+        this.pushToMainQueue(batchEntries);
       }
       this.batchingInProgress = false;
 
@@ -367,7 +367,9 @@ class RetryQueue implements IQueue<QueueItemData> {
     }
 
     // when batching is enabled, `curEntries` could be empty if the batch criteria is not met
-    curEntries.forEach(curEntry => this.pushToMainQueue(curEntry));
+    if (curEntries.length > 0) {
+      this.pushToMainQueue(curEntries);
+    }
   }
 
   /**
@@ -376,7 +378,7 @@ class RetryQueue implements IQueue<QueueItemData> {
    * @returns Batch entries, one for each group of items. Empty if the batch criteria is not met
    */
   handleNewItemForBatch(entry: QueueItem<QueueItemData>) {
-    let curEntries: QueueItem<QueueItemData>[] = [];
+    const curEntries: QueueItem<QueueItemData>[] = [];
     let batchQueue =
       (this.getStorageEntry(QueueStatuses.BATCH_QUEUE) as Nullable<QueueItem[]>) ?? [];
 
@@ -388,19 +390,21 @@ class RetryQueue implements IQueue<QueueItemData> {
       const batchDispatchInfo = this.getBatchDispatchInfo(batchQueue);
       // if batch criteria is met, queue the batch events to the main queue and clear batch queue
       if (batchDispatchInfo.criteriaMet || batchDispatchInfo.criteriaExceeded) {
-        let batchEntries;
+        const batches: QueueItem[][] = [];
         if (batchDispatchInfo.criteriaExceeded) {
-          batchEntries = batchQueue.slice(0, batchQueue.length - 1);
+          batches.push(batchQueue.slice(0, -1));
           batchQueue = [entry];
-        } else {
-          batchEntries = batchQueue;
+        }
+
+        // After a split, the last item waits for more items unless it's over the size limit on its own
+        if (batchDispatchInfo.criteriaMet || this.getBatchDispatchInfo(batchQueue).criteriaMet) {
+          batches.push(batchQueue);
           batchQueue = [];
         }
 
-        // Don't make any batch request if there are no items
-        if (batchEntries.length > 0) {
-          curEntries = this.genBatchEntries(batchEntries);
-        }
+        batches.forEach(batchItems => {
+          curEntries.push(...this.genBatchEntries(batchItems));
+        });
 
         // re-attach the timeout handler
         this.scheduleFlushBatch();
@@ -415,11 +419,11 @@ class RetryQueue implements IQueue<QueueItemData> {
     return curEntries;
   }
 
-  pushToMainQueue(curEntry: QueueItem<QueueItemData>) {
+  pushToMainQueue(curEntries: QueueItem<QueueItemData>[]) {
     let queue =
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
 
-    queue.push(curEntry);
+    queue.push(...curEntries);
     queue = queue.sort(sortByTime);
 
     let excess = queue.length - this.maxItems;
@@ -435,8 +439,8 @@ class RetryQueue implements IQueue<QueueItemData> {
           excess -= 1;
           return true;
         }
-        // Drop the oldest entries, but never the new one
-        if (excess > 0 && entry !== curEntry) {
+        // Drop the oldest entries, but never the new ones
+        if (excess > 0 && !curEntries.includes(entry)) {
           excess -= 1;
           return false;
         }
@@ -567,10 +571,10 @@ class RetryQueue implements IQueue<QueueItemData> {
       lengthCriteriaExceeded = batchItems.length > configuredBatchMaxItems;
     }
 
-    if (lengthCriteriaMet || lengthCriteriaExceeded) {
+    if (lengthCriteriaExceeded) {
       return {
-        criteriaMet: lengthCriteriaMet,
-        criteriaExceeded: lengthCriteriaExceeded,
+        criteriaMet: false,
+        criteriaExceeded: true,
       };
     }
 
@@ -578,17 +582,25 @@ class RetryQueue implements IQueue<QueueItemData> {
     let sizeCriteriaExceeded = false;
     const configuredBatchMaxSize = this.batch?.maxSize as number;
     if (isDefined(configuredBatchMaxSize) && isDefined(this.batchSizeCalcCb)) {
-      const curBatchSize = (this.batchSizeCalcCb as QueueBatchItemsSizeCalculatorCallback)(
-        batchItems.map(queueItem => queueItem.item),
+      // Each group is sent separately, so the largest one counts
+      const curBatchSize = Math.max(
+        ...groupForBatching(batchItems).map(group =>
+          (this.batchSizeCalcCb as QueueBatchItemsSizeCalculatorCallback)(
+            group.map(queueItem => queueItem.item),
+          ),
+        ),
       );
 
       sizeCriteriaMet = curBatchSize === configuredBatchMaxSize;
       sizeCriteriaExceeded = curBatchSize > configuredBatchMaxSize;
     }
 
+    // An event that is over the size limit on its own can't be split, so it's sent at once
+    const canSplit = sizeCriteriaExceeded && batchItems.length > 1;
+
     return {
-      criteriaMet: sizeCriteriaMet,
-      criteriaExceeded: sizeCriteriaExceeded,
+      criteriaMet: !canSplit && (lengthCriteriaMet || sizeCriteriaMet || sizeCriteriaExceeded),
+      criteriaExceeded: canSplit,
     };
   }
 

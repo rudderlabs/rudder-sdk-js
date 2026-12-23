@@ -1192,7 +1192,7 @@ describe('Device mode transformation plugin', () => {
       queue.stop();
     });
 
-    it('flushes an oversized event alone on the timer and respects destination policy on HTTP 413', () => {
+    it('sends an oversized event alone at once and respects destination policy on HTTP 413', () => {
       jest.useFakeTimers();
       state.loadOptions.value.transformationQueueOptions = {
         batch: {
@@ -1216,10 +1216,6 @@ describe('Device mode transformation plugin', () => {
 
       try {
         plugin.enqueue?.(state, queue, oversizedEvent, destinations);
-        jest.advanceTimersByTime(999);
-        expect(defaultHttpClient.getAsyncData).not.toHaveBeenCalled();
-
-        jest.advanceTimersByTime(1);
         expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
         const request = JSON.parse(defaultHttpClient.getAsyncData.mock.calls[0]![0].options.data);
         expect(request.batch.map(({ event }: { event: RudderEvent }) => event)).toEqual([

@@ -237,6 +237,101 @@ describe('Queue', () => {
     ]);
   });
 
+  it('should dispatch the buffered batch before the retained oversized event', () => {
+    const maxSize = 1024;
+    const processQueueCb = jest.fn().mockImplementation((item, done) => done());
+    queue = new RetryQueue(
+      'test',
+      { batch: { enabled: true, maxSize } },
+      processQueueCb,
+      defaultStoreManager,
+      undefined,
+      undefined,
+      items => JSON.stringify(items).length,
+    );
+    queue.schedule = schedule;
+    queue.start();
+
+    const first = { event: { type: 'track', event: 'test', properties: { test: 'value' } } };
+    const second = { event: { ...first.event, event: 'test2' } };
+    const oversized = {
+      event: { ...first.event, properties: { test: 'x'.repeat(maxSize + 1) } },
+    };
+
+    queue.addItem(first);
+    queue.addItem(second);
+    queue.addItem(oversized);
+
+    expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual([
+      [first, second],
+      [oversized],
+    ]);
+    expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([]);
+  });
+
+  it('should not drop the buffered batch when an oversized event splits it at maxItems 1', () => {
+    const pendingCallbacks: DoneCallback[] = [];
+    const processQueueCb = jest.fn((item, done) => pendingCallbacks.push(done));
+    queue = new RetryQueue(
+      'test',
+      { maxItems: 1, batch: { enabled: true, maxItems: 3, maxSize: 10 } },
+      processQueueCb,
+      defaultStoreManager,
+      undefined,
+      undefined,
+      items => items.join('').length,
+    );
+    queue.schedule = schedule;
+    queue.start();
+
+    // The only request slot is taken
+    queue.addItem('in-flight-1');
+    const oversized = 'x'.repeat(11);
+    queue.addItem('a');
+    queue.addItem(oversized);
+
+    for (let n = 0; n < 3; n += 1) {
+      pendingCallbacks.splice(0).forEach(done => done());
+      jest.advanceTimersByTime(100);
+    }
+
+    expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual([
+      ['in-flight-1'],
+      ['a'],
+      [oversized],
+    ]);
+  });
+
+  it('should not drop the second batch of a split when the first one has to be retried', () => {
+    const pendingCallbacks: DoneCallback[] = [];
+    const processQueueCb = jest.fn((item, done) => pendingCallbacks.push(done));
+    queue = new RetryQueue(
+      'test',
+      { maxItems: 1, batch: { enabled: true, maxItems: 2, maxSize: 10 } },
+      processQueueCb,
+      defaultStoreManager,
+      undefined,
+      undefined,
+      items => items.join('').length,
+    );
+    queue.schedule = schedule;
+    queue.start();
+
+    queue.addItem('aaaaaa');
+    queue.addItem('bbbbbb');
+    queue.flushBatch();
+    pendingCallbacks.shift()!(new Error('failed'), { retryReason: 'server-503' });
+    jest.advanceTimersByTime(100);
+    pendingCallbacks.shift()?.();
+    jest.advanceTimersByTime(queue.getDelay(1) * 2);
+
+    expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual([
+      ['aaaaaa'],
+      ['bbbbbb'],
+      ['aaaaaa'],
+    ]);
+  });
+
   it('should flush queued batch events', () => {
     const batchQueue = new RetryQueue(
       'test',
@@ -296,12 +391,15 @@ describe('Queue', () => {
   });
 
   describe('batching with identifiers', () => {
-    const createBatchQueue = (processQueueCb = jest.fn()) => {
+    const createBatchQueue = (processQueueCb = jest.fn(), maxItems?: number) => {
       const batchQueue = new RetryQueue(
         'test',
-        { batch: { enabled: true, maxItems: 3 } },
+        { maxItems, batch: { enabled: true, maxItems: 3, maxSize: 10 } },
         processQueueCb,
         defaultStoreManager,
+        undefined,
+        undefined,
+        items => items.join('').length,
       );
       batchQueue.schedule = schedule;
       return batchQueue;
@@ -322,6 +420,121 @@ describe('Queue', () => {
       expect(getItems(batchQueue, 'queue')).toEqual([['a', 'c'], ['b']]);
       expect(getItems(batchQueue, 'batchQueue')).toEqual([]);
     });
+
+    it('should apply the size limit to the items of each identifier', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.addItem('aaaaaa', 'visitor-1');
+      batchQueue.addItem('bbbbbb', 'visitor-2');
+      expect(getItems(batchQueue, 'queue')).toEqual([]);
+
+      batchQueue.addItem('cccc', 'visitor-2');
+      expect(getItems(batchQueue, 'queue')).toEqual([['aaaaaa'], ['bbbbbb', 'cccc']]);
+
+      batchQueue.addItem('dddddd', 'visitor-1');
+      batchQueue.addItem('eeeeee', 'visitor-1');
+      expect(getItems(batchQueue, 'queue')).toEqual([['aaaaaa'], ['bbbbbb', 'cccc'], ['dddddd']]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual(['eeeeee']);
+    });
+
+    it('should keep the attempts of failed items when a batch is split', () => {
+      const batchQueue = createBatchQueue();
+      const failedItem = (item: string, attemptNumber: number) => ({
+        ...batchQueue.genQueueItem(item),
+        attemptNumber,
+        retryReason: 'server-503',
+      });
+
+      batchQueue.enqueue(failedItem('aaaaaa', 3));
+      batchQueue.enqueue(failedItem('bbbbbbbbbbbb', 2));
+
+      expect(batchQueue.getStorageEntry('queue')).toEqual([
+        expect.objectContaining({
+          item: ['aaaaaa'],
+          attemptNumber: 3,
+          retryReason: 'server-503',
+        }),
+        expect.objectContaining({
+          item: ['bbbbbbbbbbbb'],
+          attemptNumber: 2,
+          retryReason: 'server-503',
+        }),
+      ]);
+    });
+
+    it('should not count failed and new items towards the same size limit', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.enqueue({ ...batchQueue.genQueueItem('aaaaaa'), attemptNumber: 1 });
+      batchQueue.addItem('bbbbbb');
+
+      expect(getItems(batchQueue, 'queue')).toEqual([]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual(['aaaaaa', 'bbbbbb']);
+    });
+
+    it('should not drop the batch of an identifier when a flush sends several at maxItems 1', () => {
+      const batchQueue = createBatchQueue(jest.fn(), 1);
+
+      batchQueue.addItem('a', 'visitor-1');
+      batchQueue.addItem('b', 'visitor-2');
+      batchQueue.flushBatch();
+
+      expect(getItems(batchQueue, 'queue')).toEqual([['a'], ['b']]);
+    });
+
+    it('should not drop a waiting retry when a batch is split between identifiers', () => {
+      const processQueueCb = jest.fn((item, done) =>
+        done(item[0] === 'fails' ? new Error('failed') : undefined),
+      );
+      const batchQueue = createBatchQueue(processQueueCb, 2);
+      batchQueue.start();
+      batchQueue.addItem('fails', 'visitor-1');
+      batchQueue.flushBatch();
+      expect(getItems(batchQueue, 'queue')).toEqual([['fails']]);
+
+      batchQueue.addItem('a', 'visitor-1');
+      batchQueue.addItem('b', 'visitor-2');
+      batchQueue.flushBatch();
+      batchQueue.stop();
+
+      expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual([['fails'], ['a'], ['b']]);
+      expect(getItems(batchQueue, 'queue')).toEqual([['fails']]);
+    });
+
+    it.each([
+      [3, ['w1', 'w2', 'w3']],
+      [2, ['w1', 'w2', 'w3']],
+      [1, [['b'.repeat(12)], 'w2', 'w3']],
+      [0, [['aaaaaa'], ['b'.repeat(12)], 'w3']],
+    ])(
+      'should keep both parts of a split when the waiting list is full and %i slots are free',
+      (freeSlots, waiting) => {
+        const processQueueCb = jest.fn();
+        const batchQueue = createBatchQueue(processQueueCb, 3);
+        batchQueue.start();
+        for (let i = freeSlots; i < 3; i += 1) {
+          batchQueue.addItem('busy');
+          batchQueue.flushBatch();
+        }
+        batchQueue.setStorageEntry(
+          'queue',
+          ['w1', 'w2', 'w3'].map((item, i) => ({
+            ...batchQueue.genQueueItem(item),
+            time: schedule.now() + 500 + i,
+          })),
+        );
+        processQueueCb.mockClear();
+
+        batchQueue.addItem('aaaaaa');
+        batchQueue.addItem('b'.repeat(12));
+        batchQueue.stop();
+
+        expect(processQueueCb.mock.calls.map(([items]) => items)).toEqual(
+          [['aaaaaa'], ['b'.repeat(12)]].slice(0, freeSlots),
+        );
+        expect(getItems(batchQueue, 'queue')).toEqual(waiting);
+      },
+    );
 
     it('should mark only the batches with all reclaimed items as reclaimed', () => {
       const batchQueue = createBatchQueue();
@@ -1733,14 +1946,15 @@ describe('Queue', () => {
       Object.keys(entries).forEach(key => abandoned.set(key, entries[key]));
     };
 
-    const startBatchingQueue = (processQueueCb: jest.Mock, maxItems?: number) => {
+    const startBatchingQueue = (processQueueCb: jest.Mock, maxItems?: number, maxSize?: number) => {
       queue = new RetryQueue(
         'test',
-        { maxItems, batch: { enabled: true, maxItems: 2 } },
+        { maxItems, batch: { enabled: true, maxItems: 2, maxSize } },
         processQueueCb,
         defaultStoreManager,
         undefined,
         defaultLogger,
+        items => items.join('').length,
       );
       queue.schedule = schedule;
       queue.start();
@@ -1774,6 +1988,31 @@ describe('Queue', () => {
         [['own-1', 'own-2'], 0],
         [['a', 'b'], 0],
       ]);
+    });
+
+    it('should not lose either batch when an oversized item splits the unfinished batch', () => {
+      const pendingCallbacks: (() => void)[] = [];
+      startBatchingQueue(
+        jest.fn((item, done) => pendingCallbacks.push(done)),
+        1, // only one request can be in progress
+        10,
+      );
+      queue.addItem('own-1');
+      queue.addItem('own-2');
+      const oversized = 'x'.repeat(11);
+      abandonQueue({ [QueueStatuses.BATCH_QUEUE]: [singleEntry('a'), singleEntry(oversized)] });
+      waitForReclaim();
+      for (let n = 0; n < 3; n += 1) {
+        pendingCallbacks.splice(0).forEach(done => done());
+        jest.advanceTimersByTime(100);
+      }
+
+      expect(getAttempts()).toEqual([
+        [['own-1', 'own-2'], 0],
+        [['a'], 0],
+        [[oversized], 0],
+      ]);
+      expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([]);
     });
 
     it('should not lose the retry of a batch that fails right away', () => {

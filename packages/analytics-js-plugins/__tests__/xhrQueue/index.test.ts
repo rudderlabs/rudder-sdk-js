@@ -1,6 +1,7 @@
 /* eslint-disable import/no-extraneous-dependencies */
 import { batch } from '@preact/signals-core';
 import { mergeDeepRight } from '@rudderstack/analytics-js-common/utilities/object';
+import { QueueStatuses } from '@rudderstack/analytics-js-common/constants/QueueStatuses';
 import { defaultStoreManager } from '@rudderstack/analytics-js-common/__mocks__/StoreManager';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 import { defaultLogger } from '@rudderstack/analytics-js-common/__mocks__/Logger';
@@ -339,6 +340,79 @@ describe('XhrQueue', () => {
 
     // Clear the queue to avoid affecting other tests
     queue.clear();
+  });
+
+  describe('Batch Dispatch', () => {
+    const maxSize = 1024;
+    const sampleBatchEvent = {
+      type: 'track',
+      event: 'test',
+      userId: 'test',
+      properties: { test: 'test' },
+      anonymousId: 'sampleAnonId',
+      messageId: 'test',
+      originalTimestamp: 'test',
+    } as RudderEvent;
+    const plugin = XhrQueue()?.dataplaneEventsQueue as ExtensionPoint;
+    let queue: RetryQueue;
+
+    beforeEach(() => {
+      state.loadOptions.value.queueOptions = {
+        ...state.loadOptions.value.queueOptions,
+        batch: { enabled: true, maxItems: 2, maxSize },
+      };
+      queue = plugin.init?.(
+        state,
+        defaultHttpClient,
+        defaultStoreManager,
+        undefined,
+        defaultLogger,
+      ) as RetryQueue;
+      queue.start();
+    });
+
+    afterEach(() => {
+      queue.stop();
+      queue.clear();
+    });
+
+    it('should split an over-limit batch at maxItems', () => {
+      const firstEvent = { ...sampleBatchEvent, properties: { test: 'x'.repeat(512) } };
+      const lastEvent = { ...firstEvent, messageId: 'test2' };
+
+      plugin.enqueue?.(state, queue, firstEvent);
+      plugin.enqueue?.(state, queue, lastEvent);
+
+      expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
+      expect(defaultHttpClient.getAsyncData).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://sampleurl.com/v1/batch',
+          options: expect.objectContaining({
+            data: JSON.stringify({ batch: [firstEvent], sentAt: 'sample_timestamp' }),
+          }),
+        }),
+      );
+      expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([
+        expect.objectContaining({ item: expect.objectContaining({ event: lastEvent }) }),
+      ]);
+    });
+
+    it('should immediately dispatch an oversized singleton', () => {
+      const event = { ...sampleBatchEvent, properties: { test: 'x'.repeat(maxSize + 1) } };
+
+      plugin.enqueue?.(state, queue, event);
+
+      expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
+      expect(defaultHttpClient.getAsyncData).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://sampleurl.com/v1/batch',
+          options: expect.objectContaining({
+            data: JSON.stringify({ batch: [event], sentAt: 'sample_timestamp' }),
+          }),
+        }),
+      );
+      expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([]);
+    });
   });
 
   it('should send events of different visitors in separate batches', () => {
