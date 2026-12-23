@@ -407,6 +407,41 @@ describe('Queue', () => {
       expect(getItems(batchQueue, 'batchQueue')).toEqual(['eeeeee']);
     });
 
+    it('should keep the attempts of failed items when a batch is split', () => {
+      const batchQueue = createBatchQueue();
+      const failedItem = (item: string, attemptNumber: number) => ({
+        ...batchQueue.genQueueItem(item),
+        attemptNumber,
+        retryReason: 'server-503',
+      });
+
+      batchQueue.enqueue(failedItem('aaaaaa', 3));
+      batchQueue.enqueue(failedItem('bbbbbbbbbbbb', 2));
+
+      expect(batchQueue.getStorageEntry('queue')).toEqual([
+        expect.objectContaining({
+          item: ['aaaaaa'],
+          attemptNumber: 3,
+          retryReason: 'server-503',
+        }),
+        expect.objectContaining({
+          item: ['bbbbbbbbbbbb'],
+          attemptNumber: 2,
+          retryReason: 'server-503',
+        }),
+      ]);
+    });
+
+    it('should not count failed and new items towards the same size limit', () => {
+      const batchQueue = createBatchQueue();
+
+      batchQueue.enqueue({ ...batchQueue.genQueueItem('aaaaaa'), attemptNumber: 1 });
+      batchQueue.addItem('bbbbbb');
+
+      expect(getItems(batchQueue, 'queue')).toEqual([]);
+      expect(getItems(batchQueue, 'batchQueue')).toEqual(['aaaaaa', 'bbbbbb']);
+    });
+
     it('should not drop the batch of an identifier when a flush sends several at maxItems 1', () => {
       const batchQueue = createBatchQueue(jest.fn(), 1);
 

@@ -582,9 +582,9 @@ class RetryQueue implements IQueue<QueueItemData> {
     let sizeCriteriaExceeded = false;
     const configuredBatchMaxSize = this.batch?.maxSize as number;
     if (isDefined(configuredBatchMaxSize) && isDefined(this.batchSizeCalcCb)) {
-      // Items with different identifiers are sent separately, so the largest group counts
+      // Each group is sent separately, so the largest one counts
       const curBatchSize = Math.max(
-        ...groupByIdentifier(batchItems).map(group =>
+        ...groupForBatching(batchItems).map(group =>
           (this.batchSizeCalcCb as QueueBatchItemsSizeCalculatorCallback)(
             group.map(queueItem => queueItem.item),
           ),
