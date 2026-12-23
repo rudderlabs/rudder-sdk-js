@@ -52,13 +52,15 @@ import { DEFAULT_RETRY_REASON } from '../constants';
 
 const sortByTime = (a: QueueItem, b: QueueItem) => a.time - b.time;
 
-// A batch must only contain items with the same identifier
-const groupByIdentifier = (items: QueueItem[]): QueueItem[][] => {
-  const groups = new Map<string | undefined, QueueItem[]>();
+// A batch must only contain items with the same identifier, attempt number and retry reason
+const groupForBatching = (items: QueueItem[]): QueueItem[][] => {
+  const groups = new Map<string, QueueItem[]>();
   items.forEach(queueItem => {
-    const group = groups.get(queueItem.identifier) ?? [];
+    const { identifier, attemptNumber, retryReason } = queueItem;
+    const key = JSON.stringify([identifier, attemptNumber, retryReason]);
+    const group = groups.get(key) ?? [];
     group.push(queueItem);
-    groups.set(queueItem.identifier, group);
+    groups.set(key, group);
   });
   return Array.from(groups.values());
 };
@@ -301,12 +303,7 @@ class RetryQueue implements IQueue<QueueItemData> {
       if (batchQueue.length > 0) {
         batchQueue = batchQueue.slice(-batchQueue.length);
 
-        const batchEntries = groupByIdentifier(batchQueue).map(group =>
-          this.genQueueItem(
-            group.map(queueItem => queueItem.item),
-            BATCH_QUEUE_ITEM_TYPE,
-          ),
-        );
+        const batchEntries = this.genBatchEntries(batchQueue);
 
         this.setStorageEntry(QueueStatuses.BATCH_QUEUE, []);
 
@@ -376,7 +373,7 @@ class RetryQueue implements IQueue<QueueItemData> {
   /**
    * Handles a new item added to the retry queue when batching is enabled
    * @param entry New item added to the retry queue
-   * @returns Batch entries, one for each identifier. Empty if the batch criteria is not met
+   * @returns Batch entries, one for each group of items. Empty if the batch criteria is not met
    */
   handleNewItemForBatch(entry: QueueItem<QueueItemData>) {
     let curEntries: QueueItem<QueueItemData>[] = [];
@@ -402,13 +399,7 @@ class RetryQueue implements IQueue<QueueItemData> {
 
         // Don't make any batch request if there are no items
         if (batchEntries.length > 0) {
-          curEntries = groupByIdentifier(batchEntries).map(group =>
-            this.genQueueItem(
-              group.map(queueItem => queueItem.item),
-              BATCH_QUEUE_ITEM_TYPE,
-              group.every(queueItem => queueItem.reclaimed) || undefined,
-            ),
-          );
+          curEntries = this.genBatchEntries(batchEntries);
         }
 
         // re-attach the timeout handler
@@ -472,6 +463,34 @@ class RetryQueue implements IQueue<QueueItemData> {
       type,
       ...(isDefined(reclaimed) ? { reclaimed } : {}),
     };
+  }
+
+  /**
+   * Generates the batch entries for the items, one for each group of items that can share a batch
+   * @param items Items to batch
+   * @returns Batch entries
+   */
+  genBatchEntries(items: QueueItem[]): QueueItem<QueueItemData>[] {
+    return groupForBatching(items).map(group => {
+      // Failed items carry on with their attempts and keep their retry delay. The first item is the oldest
+      const { attemptNumber, firstAttemptedAt, lastAttemptedAt, retryReason } =
+        group[0] as QueueItem;
+      const batchEntry = {
+        ...this.genQueueItem(
+          group.map(queueItem => queueItem.item),
+          BATCH_QUEUE_ITEM_TYPE,
+          group.every(queueItem => queueItem.reclaimed) || undefined,
+        ),
+        attemptNumber,
+        firstAttemptedAt,
+        lastAttemptedAt,
+        retryReason,
+      };
+      if (attemptNumber > 0) {
+        batchEntry.time = Math.max(...group.map(queueItem => queueItem.time));
+      }
+      return batchEntry;
+    });
   }
 
   /**

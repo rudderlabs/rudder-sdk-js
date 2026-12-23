@@ -356,6 +356,7 @@ describe('Queue', () => {
 
       batchQueue.flushBatch();
       batchQueue.flushBatch();
+      jest.advanceTimersByTime(batchQueue.getDelay(1));
       batchQueue.stop();
 
       const batches = processQueueCb.mock.calls.map(([item]) => item).filter(Array.isArray);
@@ -1788,6 +1789,101 @@ describe('Queue', () => {
       expect(getAttempts()).toEqual([
         [['a', 'b'], 0],
         [['a', 'b'], 1],
+      ]);
+    });
+
+    it('should carry on with the attempts of the single items that fail after the reclaim', () => {
+      startBatchingQueue(
+        jest.fn((item, done) =>
+          done(Array.isArray(item) ? undefined : new Error('failed'), {
+            retryReason: 'server-503',
+          }),
+        ),
+      );
+      abandonQueue({
+        [QueueStatuses.QUEUE]: [
+          {
+            ...singleEntry('a'),
+            attemptNumber: 3,
+            firstAttemptedAt: -9000,
+            lastAttemptedAt: -5000,
+          },
+        ],
+      });
+      waitForReclaim();
+      const failedAt = schedule.now();
+      queue.stop();
+
+      // The failed item is not put in the same batch as a new one
+      queue.addItem('b');
+
+      expect(queue.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        {
+          item: ['b'],
+          attemptNumber: 0,
+          time: failedAt,
+          id: expect.any(String),
+          type: 'Batch',
+        },
+        {
+          item: ['a'],
+          attemptNumber: 4,
+          time: failedAt + queue.getDelay(4),
+          id: expect.any(String),
+          type: 'Batch',
+          firstAttemptedAt: -9000,
+          lastAttemptedAt: failedAt,
+          reclaimed: true,
+          retryReason: 'server-503',
+        },
+      ]);
+
+      queue.start();
+      jest.advanceTimersByTime(queue.getDelay(4) - 1);
+      expect(getAttempts()).toEqual([
+        ['a', 3],
+        [['b'], 0],
+      ]);
+
+      jest.advanceTimersByTime(1);
+      expect(getAttempts()).toEqual([
+        ['a', 3],
+        [['b'], 0],
+        [['a'], 4],
+      ]);
+      expect((queue.processQueueCb as jest.Mock).mock.calls[2][2].retryReason).toBe('server-503');
+    });
+
+    it('should carry on with the attempts when the batch is flushed before it is full', () => {
+      startBatchingQueue(
+        jest.fn((item, done) => done(Array.isArray(item) ? undefined : new Error('failed'))),
+      );
+      abandonQueue({ [QueueStatuses.QUEUE]: [{ ...singleEntry('a'), attemptNumber: 3 }] });
+      waitForReclaim();
+
+      queue.flushBatch();
+      expect(getAttempts()).toEqual([['a', 3]]);
+
+      jest.advanceTimersByTime(queue.getDelay(4));
+      expect(getAttempts()).toEqual([
+        ['a', 3],
+        [['a'], 4],
+      ]);
+      expect((queue.processQueueCb as jest.Mock).mock.calls[1][2].reclaimed).toBe(true);
+    });
+
+    it('should not batch items that failed for different reasons together', () => {
+      startBatchingQueue(
+        jest.fn((item, done) =>
+          done(new Error('failed'), { retryReason: item === 'a' ? 'server-503' : 'server-0' }),
+        ),
+      );
+      abandonQueue({ [QueueStatuses.QUEUE]: [singleEntry('a'), singleEntry('b')] });
+      waitForReclaim();
+
+      expect(queue.getStorageEntry(QueueStatuses.QUEUE)).toEqual([
+        expect.objectContaining({ item: ['a'], attemptNumber: 1, retryReason: 'server-503' }),
+        expect.objectContaining({ item: ['b'], attemptNumber: 1, retryReason: 'server-0' }),
       ]);
     });
 
