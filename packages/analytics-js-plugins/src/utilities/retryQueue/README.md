@@ -55,7 +55,7 @@ Adds an item to the queue
 queue.addItem({ a: 'b' });
 ```
 
-When batching is enabled, items with different identifiers are never put in the same batch.
+When batching is enabled, items with different identifiers, attempt numbers or retry reasons are never put in the same batch.
 
 ```javascript
 queue.addItem({ a: 'b' }, 'visitor-1');
