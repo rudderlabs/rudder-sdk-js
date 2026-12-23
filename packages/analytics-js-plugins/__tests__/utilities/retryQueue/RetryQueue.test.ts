@@ -2044,6 +2044,58 @@ describe('Queue', () => {
       expect(size(queue)).toEqual({ queue: 1, inProgress: 2 });
     });
 
+    it('should send the entries taken over from a closed tab, in order, unless the server answered them', () => {
+      queue.backoff.jitter = 0;
+      const closedTab = new Store(
+        {
+          name: 'test',
+          id: 'closed-tab',
+          validKeys: QueueStatuses,
+          errorHandler: defaultStoreManager.errorHandler,
+          logger: defaultStoreManager.logger,
+        },
+        defaultLocalStorage,
+        defaultPluginsManager,
+      );
+      const time = schedule.now() + 60 * 60 * 1000;
+      closedTab.set(QueueStatuses.ACK, 0);
+      closedTab.set(QueueStatuses.IN_PROGRESS, {
+        id: { item: 'in flight', attemptNumber: 0, time: 0 },
+      });
+      closedTab.set(QueueStatuses.QUEUE, [
+        { item: 'a', attemptNumber: 1, time, retryReason: 'server-0' },
+        { item: 'server', attemptNumber: 1, time, retryReason: 'server-0' },
+        { item: 'b', attemptNumber: 1, time, retryReason: 'server-0' },
+      ]);
+      const offlineCb = jest.fn((item, done) =>
+        done(new Error('failed'), { retryReason: item === 'server' ? 'server-503' : 'server-0' }),
+      );
+      queue.processQueueCb = offlineCb;
+      queue.backoff.minRetryDelay = 60000;
+      queue.backoff.maxRetryDelay = 60000;
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimeout);
+      queue.start();
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimer + queue.timeouts.reclaimWait * 2);
+      expect(getSentItems(offlineCb)).toEqual(['in flight', 'a', 'server', 'b']);
+
+      const processQueueCb = jest.fn(succeed);
+      queue.processQueueCb = processQueueCb;
+      queue.retryNow();
+
+      expect(
+        processQueueCb.mock.calls.map(([item, , info]: any[]) => [
+          item,
+          info.retryAttemptNumber,
+          info.reclaimed,
+        ]),
+      ).toEqual([
+        ['in flight', 2, true],
+        ['a', 2, true],
+        ['b', 2, true],
+      ]);
+      expect(getQueued().map(({ item }) => item)).toEqual(['server']);
+    });
+
     describe('with a limited number of request slots', () => {
       const wait = (...items: string[]) =>
         items.forEach((item, idx) =>
