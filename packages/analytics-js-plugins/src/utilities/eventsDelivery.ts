@@ -60,7 +60,7 @@ const getDMTDeliveryPayload = (
 const validateEventPayloadSize = (event: RudderEvent, logger?: ILogger) => {
   const payloadStr = getDeliveryPayload(event, logger);
   if (payloadStr) {
-    const payloadSize = payloadStr.length;
+    const payloadSize = getPayloadByteSize(payloadStr);
     if (payloadSize > EVENT_PAYLOAD_SIZE_BYTES_LIMIT) {
       logger?.warn(
         EVENT_PAYLOAD_SIZE_CHECK_FAIL_WARNING(
