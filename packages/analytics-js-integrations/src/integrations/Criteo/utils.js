@@ -67,12 +67,13 @@ const handleCommonFields = (rudderElement, hashMethod) => {
 
   const setZipcode = {};
 
-  const finalRequest = [{ event: 'setCustomerId', id: md5(userId).toString() }];
-
-  // Identified users have no anonymousId when its storage is off
-  if (isDefinedAndNotNull(anonymousId)) {
-    finalRequest.push({ event: 'setRetailerVisitorId', id: md5(anonymousId).toString() });
-  }
+  const finalRequest = [
+    { event: 'setCustomerId', id: md5(userId).toString() },
+    // Identified users have no anonymousId when its storage is off
+    ...(isDefinedAndNotNull(anonymousId)
+      ? [{ event: 'setRetailerVisitorId', id: md5(anonymousId).toString() }]
+      : []),
+  ];
 
   if (properties?.email) {
     const email = properties.email.trim().toLowerCase();
