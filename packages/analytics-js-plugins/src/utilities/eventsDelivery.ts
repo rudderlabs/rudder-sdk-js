@@ -26,6 +26,12 @@ const EVENT_PAYLOAD_SIZE_VALIDATION_WARNING = (context: string): string =>
 
 const QUEUE_UTILITIES = 'QueueUtilities';
 
+// Blob encodes string parts as UTF-8 even in browsers that lack TextEncoder.
+const getPayloadByteSize = (payload: string): number =>
+  typeof TextEncoder === 'function'
+    ? new TextEncoder().encode(payload).length
+    : new Blob([payload]).size;
+
 /**
  * Utility to get the stringified event payload
  * @param event RudderEvent object
@@ -54,7 +60,7 @@ const getDMTDeliveryPayload = (
 const validateEventPayloadSize = (event: RudderEvent, logger?: ILogger) => {
   const payloadStr = getDeliveryPayload(event, logger);
   if (payloadStr) {
-    const payloadSize = payloadStr.length;
+    const payloadSize = getPayloadByteSize(payloadStr);
     if (payloadSize > EVENT_PAYLOAD_SIZE_BYTES_LIMIT) {
       logger?.warn(
         EVENT_PAYLOAD_SIZE_CHECK_FAIL_WARNING(
@@ -108,6 +114,7 @@ const getStorageTypeForEventsPersistence = (logger?: ILogger): StorageType => {
 
 export {
   getDeliveryPayload,
+  getPayloadByteSize,
   validateEventPayloadSize,
   getFinalEventForDeliveryMutator,
   getDMTDeliveryPayload,

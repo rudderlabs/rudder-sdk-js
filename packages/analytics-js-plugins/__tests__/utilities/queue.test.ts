@@ -292,6 +292,17 @@ describe('Queue Plugins Utilities', () => {
       expect(defaultLogger.warn).not.toHaveBeenCalled();
     });
 
+    it('should log a warning if the payload is over the max limit in bytes, but not in characters', () => {
+      // 34 characters, 54 bytes
+      const event = { type: 'track', ab: '界'.repeat(10) } as unknown as RudderEvent;
+
+      validateEventPayloadSize(event, defaultLogger);
+
+      expect(defaultLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('The size of the event payload (54 bytes)'),
+      );
+    });
+
     it('should log a warning if the payload size could not be calculated', () => {
       const event = {
         channel: 'test',

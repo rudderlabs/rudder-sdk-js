@@ -15,10 +15,9 @@ import {
   getDestinationId,
   sendTransformedEventToDestinations,
   getNormalizedTransformationQueueOptions,
-  getPayloadByteSize,
   hasValidDestinationIds,
 } from './utilities';
-import { getDMTDeliveryPayload } from '../utilities/eventsDelivery';
+import { getDMTDeliveryPayload, getPayloadByteSize } from '../utilities/eventsDelivery';
 import { QUEUE_NAME, REQUEST_TIMEOUT_MS } from './constants';
 import { RetryQueue } from '../utilities/retryQueue/RetryQueue';
 import type { DoneCallback, IQueue, QueueProcessCallbackInfo } from '../types/plugins';

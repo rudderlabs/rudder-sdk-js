@@ -12,8 +12,8 @@ import {
   logOncePerDestination,
   getDestinationId,
   getNormalizedTransformationQueueOptions,
-  getPayloadByteSize,
 } from '../../src/deviceModeTransformation/utilities';
+import { getPayloadByteSize } from '../../src/utilities/eventsDelivery';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 
 describe('Device Mode Transformation Utilities', () => {

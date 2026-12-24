@@ -34,7 +34,10 @@ import {
   validateEventPayloadSize,
 } from '../shared-chunks/common';
 import { DEFAULT_RETRY_REASON, RETRY_REASON_CLIENT_TIMEOUT } from '../utilities/constants';
-import { getStorageTypeForEventsPersistence } from '../utilities/eventsDelivery';
+import {
+  getPayloadByteSize,
+  getStorageTypeForEventsPersistence,
+} from '../utilities/eventsDelivery';
 
 const pluginName: PluginName = 'XhrQueue';
 
@@ -129,8 +132,7 @@ const XhrQueue = (): ExtensionPlugin => ({
         (itemData: XHRQueueItemData[]): number => {
           const currentTime = getCurrentTimeFormatted();
           const events = itemData.map((queueItemData: XHRQueueItemData) => queueItemData.event);
-          // type casting to string as we know that the event has already been validated prior to enqueue
-          return (getBatchDeliveryPayload(events, currentTime, logger) as string)?.length;
+          return getPayloadByteSize(getBatchDeliveryPayload(events, currentTime, logger) ?? '');
         },
       );
 
