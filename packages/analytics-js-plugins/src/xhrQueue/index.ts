@@ -30,6 +30,7 @@ import {
   isDefined,
   isErrRetryable,
   isUndefined,
+  NO_STORAGE,
   toBase64,
   validateEventPayloadSize,
 } from '../shared-chunks/common';
@@ -179,7 +180,10 @@ const XhrQueue = (): ExtensionPlugin => ({
         } as XHRRetryQueueItemData,
         // The headers of a batch are taken from its first event.
         // So, all the events in it must have the same anonymousId.
-        event.anonymousId,
+        // With its storage off, every event has a new one, so they are not split.
+        state.storage.entries.value.anonymousId?.type === NO_STORAGE
+          ? undefined
+          : event.anonymousId,
       );
     },
   },

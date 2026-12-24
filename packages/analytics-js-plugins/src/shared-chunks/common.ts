@@ -2,6 +2,7 @@ export {
   COOKIE_STORAGE,
   LOCAL_STORAGE,
   MEMORY_STORAGE,
+  NO_STORAGE,
 } from '@rudderstack/analytics-js-common/constants/storages';
 export {
   isFunction,

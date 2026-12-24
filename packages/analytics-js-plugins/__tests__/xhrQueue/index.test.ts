@@ -471,6 +471,34 @@ describe('XhrQueue', () => {
     queue.clear();
   });
 
+  it('should batch events together when anonymous ID storage is off', () => {
+    state.loadOptions.value.queueOptions = { batch: { enabled: true } };
+    state.storage.entries.value = { anonymousId: { type: 'none', key: 'rl_anonymous_id' } };
+    const eventsQueue = XhrQueue()?.dataplaneEventsQueue as ExtensionPoint;
+    const queue = eventsQueue.init?.(state, defaultHttpClient, defaultStoreManager) as RetryQueue;
+
+    // The SDK generates a new anonymous ID for every event in this case
+    ['generated-1', 'generated-2', 'generated-3'].forEach((anonymousId, index) => {
+      eventsQueue.enqueue?.(state, queue, {
+        type: 'track',
+        anonymousId,
+        messageId: `message-${index}`,
+      } as unknown as RudderEvent);
+    });
+    queue.flushBatch();
+    queue.start();
+
+    const requests = defaultHttpClient.getAsyncData.mock.calls.map(([{ options }]) => options);
+    expect(
+      requests.map(({ data }) =>
+        JSON.parse(data).batch.map((event: RudderEvent) => event.anonymousId),
+      ),
+    ).toEqual([['generated-1', 'generated-2', 'generated-3']]);
+
+    // Clear the queue to avoid affecting other tests
+    queue.clear();
+  });
+
   it('should handle timeout errors and set retry reason as client-timeout', () => {
     // Mock getAsyncData to return a timeout error
     defaultHttpClient.getAsyncData.mockImplementationOnce(({ callback }) => {
