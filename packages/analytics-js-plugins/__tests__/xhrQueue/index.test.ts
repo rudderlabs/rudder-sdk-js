@@ -415,6 +415,30 @@ describe('XhrQueue', () => {
     });
   });
 
+  it('should send events without an anonymous ID in one batch', () => {
+    state.loadOptions.value.queueOptions = { batch: { enabled: true } };
+    const eventsQueue = XhrQueue()?.dataplaneEventsQueue as ExtensionPoint;
+    const queue = eventsQueue.init?.(state, defaultHttpClient, defaultStoreManager) as RetryQueue;
+
+    ['message-1', 'message-2'].forEach(messageId => {
+      eventsQueue.enqueue?.(state, queue, {
+        type: 'track',
+        userId: 'user_id',
+        messageId,
+      } as unknown as RudderEvent);
+    });
+    queue.flushBatch();
+    queue.start();
+
+    const batches = defaultHttpClient.getAsyncData.mock.calls.map(([{ options }]) =>
+      JSON.parse(options.data).batch.map((event: RudderEvent) => event.messageId),
+    );
+    expect(batches).toEqual([['message-1', 'message-2']]);
+
+    // Clear the queue to avoid affecting other tests
+    queue.clear();
+  });
+
   it('should send events of different visitors in separate batches', () => {
     state.loadOptions.value.queueOptions = { batch: { enabled: true } };
     const eventsQueue = XhrQueue()?.dataplaneEventsQueue as ExtensionPoint;
