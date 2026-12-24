@@ -311,18 +311,11 @@ const hasValidDestinationIds = (
   return false;
 };
 
-// Blob encodes string parts as UTF-8 even in browsers that lack TextEncoder.
-const getPayloadByteSize = (payload: string): number =>
-  typeof TextEncoder === 'function'
-    ? new TextEncoder().encode(payload).length
-    : new Blob([payload]).size;
-
 export {
   createPayload,
   sendTransformedEventToDestinations,
   logOncePerDestination,
   getDestinationId,
   getNormalizedTransformationQueueOptions,
-  getPayloadByteSize,
   hasValidDestinationIds,
 };

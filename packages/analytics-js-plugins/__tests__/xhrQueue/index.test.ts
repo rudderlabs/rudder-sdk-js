@@ -397,6 +397,55 @@ describe('XhrQueue', () => {
       ]);
     });
 
+    it.each([
+      { text: 'é', bytes: 2 },
+      { text: '界', bytes: 3 },
+      { text: '🚀', bytes: 4 },
+    ])('should split a batch by its UTF-8 bytes, not its characters: $text', ({ text, bytes }) => {
+      // Both events together take more than maxSize in bytes, but not in characters
+      const firstEvent = {
+        ...sampleBatchEvent,
+        properties: { test: text.repeat(Math.ceil(600 / bytes)) },
+      };
+      const lastEvent = { ...firstEvent, messageId: 'test2' };
+      const getPayload = (batch: RudderEvent[]) =>
+        JSON.stringify({ batch, sentAt: 'sample_timestamp' });
+
+      plugin.enqueue?.(state, queue, firstEvent);
+      plugin.enqueue?.(state, queue, lastEvent);
+      queue.flushBatch();
+
+      expect(getPayload([firstEvent, lastEvent]).length).toBeLessThanOrEqual(maxSize);
+      const payloads = defaultHttpClient.getAsyncData.mock.calls.map(
+        ([{ options }]) => options.data,
+      );
+      expect(payloads).toEqual([getPayload([firstEvent]), getPayload([lastEvent])]);
+      payloads.forEach(payload => {
+        expect(Buffer.byteLength(payload)).toBeLessThanOrEqual(maxSize);
+      });
+    });
+
+    it('should not split an ASCII batch that is exactly at maxSize', () => {
+      const getEvents = (length: number) => [
+        { ...sampleBatchEvent, properties: { test: 'x'.repeat(length) } },
+        { ...sampleBatchEvent, messageId: 'test2' },
+      ];
+      const getPayload = (batch: RudderEvent[]) =>
+        JSON.stringify({
+          batch: batch.map(event => ({ ...event, sentAt: 'sample_timestamp' })),
+          sentAt: 'sample_timestamp',
+        });
+      const events = getEvents(maxSize - getPayload(getEvents(0)).length);
+
+      events.forEach(event => plugin.enqueue?.(state, queue, event));
+
+      expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(1);
+      const { data } = defaultHttpClient.getAsyncData.mock.calls[0][0].options;
+      expect(data).toHaveLength(maxSize);
+      expect(data).toBe(getPayload(events));
+      expect(queue.getStorageEntry(QueueStatuses.BATCH_QUEUE)).toEqual([]);
+    });
+
     it('should immediately dispatch an oversized singleton', () => {
       const event = { ...sampleBatchEvent, properties: { test: 'x'.repeat(maxSize + 1) } };
 
