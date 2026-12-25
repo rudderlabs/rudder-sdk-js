@@ -521,6 +521,7 @@ describe('ConfigManager', () => {
 
     afterEach(() => {
       getAsyncData.mockRestore();
+      defaultHttpClient.errorHandler = undefined;
     });
 
     it.each<[string, Partial<LoadOptions>, string[]]>([

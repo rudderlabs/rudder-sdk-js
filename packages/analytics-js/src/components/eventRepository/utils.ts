@@ -56,7 +56,7 @@ const shouldBufferEventsForPreConsent = (state: ApplicationState): boolean =>
   state.consents.preConsent.value.events?.delivery === 'buffer';
 
 /**
- * Opens the connection and gets the CORS preflights answered before the first event is sent.
+ * Starts the connection and the CORS preflights early, so they're usually ready for the first event.
  * The server adds the delay of a request to the event timestamps, so a slow first request
  * could make the first event appear after later ones.
  * @param state Application state
