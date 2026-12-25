@@ -531,12 +531,7 @@ describe('ConfigManager', () => {
         { queueOptions: { batch: { enabled: true } } },
         [`${sampleDataPlaneUrl}/v1/batch`],
       ],
-      [
-        'each event URL if events are delivered before consent',
-        { ...buffered, preConsent: { enabled: true, events: { delivery: 'immediate' } } },
-        eventUrls,
-      ],
-      ['no URL if events are buffered until consent', buffered, []],
+      ['each event URL before consent, even if events are buffered', buffered, eventUrls],
       ['no URL if events are sent as beacons', { useBeacon: true }, []],
     ])('should warm up %s', (_, loadOptions, expectedUrls) => {
       state.capabilities.isBeaconAvailable.value = true;
@@ -567,14 +562,13 @@ describe('ConfigManager', () => {
 
       expect(configManagerInstance.getConfig).toHaveBeenCalledTimes(1);
       expect(getAsyncData).toHaveBeenCalledTimes(3);
-      const { options, callback } = getAsyncData.mock.calls[0][0];
+      const { options } = getAsyncData.mock.calls[0][0];
       expect(options.method).toBe('HEAD');
       // The HttpClient adds the other ones to every request
       expect(Object.keys(options.headers)).toEqual(['AnonymousId', 'SentAt']);
-      expect(callback).toBeUndefined();
     });
 
-    it('should not report or log a failed warm-up', async () => {
+    it('should log failed warm-up requests once and not report them', async () => {
       getAsyncData.mockRestore();
       defaultHttpClient.init(defaultErrorHandler);
       const answered: string[] = [];
@@ -595,6 +589,30 @@ describe('ConfigManager', () => {
       });
 
       expect(answered.sort()).toEqual([...eventUrls].sort());
+      expect(defaultErrorHandler.onError).not.toHaveBeenCalled();
+      expect(defaultLogger.error).toHaveBeenCalledTimes(1);
+      expect(defaultLogger.error).toHaveBeenCalledWith(
+        `ConfigManager:: The "HEAD" requests that prepare the connection to the data plane failed. You can ignore this error and the browser's errors for these requests. Event delivery is not affected.`,
+      );
+    });
+
+    it('should not log or report a successful warm-up', async () => {
+      getAsyncData.mockRestore();
+      defaultHttpClient.init(defaultErrorHandler);
+      let answered = 0;
+      server.use(
+        http.head(`${sampleDataPlaneUrl}/v1/:type`, () => {
+          answered += 1;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+
+      initWith({});
+      await new Promise(resolve => {
+        activeTimers.push(setTimeout(resolve, 100));
+      });
+
+      expect(answered).toBe(3);
       expect(defaultErrorHandler.onError).not.toHaveBeenCalled();
       expect(defaultLogger.error).not.toHaveBeenCalled();
     });

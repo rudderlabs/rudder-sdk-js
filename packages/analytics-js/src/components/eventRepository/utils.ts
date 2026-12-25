@@ -5,6 +5,9 @@ import { removeDuplicateSlashes } from '@rudderstack/analytics-js-common/utiliti
 import type { ApplicationState } from '@rudderstack/analytics-js-common/types/ApplicationState';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 import type { IHttpClient } from '@rudderstack/analytics-js-common/types/HttpClient';
+import type { ILogger } from '@rudderstack/analytics-js-common/types/Logger';
+import { CONFIG_MANAGER } from '@rudderstack/analytics-js-common/constants/loggerContexts';
+import { CONNECTION_WARM_UP_ERROR } from '../../constants/logMessages';
 
 /**
  * Filters and returns the user supplied integrations config that should take preference over the destination specific integrations config
@@ -61,13 +64,15 @@ const shouldBufferEventsForPreConsent = (state: ApplicationState): boolean =>
  * could make the first event appear after later ones.
  * @param state Application state
  * @param httpClient HTTP client instance
+ * @param logger Logger instance
  */
-const warmUpDataPlaneConnection = (state: ApplicationState, httpClient: IHttpClient): void => {
+const warmUpDataPlaneConnection = (
+  state: ApplicationState,
+  httpClient: IHttpClient,
+  logger: ILogger,
+): void => {
   // Beacons need no preflight and don't share the connections of these requests
-  if (
-    state.dataPlaneEvents.eventsQueuePluginName.value !== 'XhrQueue' ||
-    shouldBufferEventsForPreConsent(state)
-  ) {
+  if (state.dataPlaneEvents.eventsQueuePluginName.value !== 'XhrQueue') {
     return;
   }
 
@@ -77,9 +82,9 @@ const warmUpDataPlaneConnection = (state: ApplicationState, httpClient: IHttpCli
       : ['page', 'track', 'identify'];
 
   const dataPlaneUrl = new URL(state.lifecycle.activeDataplaneUrl.value as string);
+  let isFailureLogged = false;
 
   endpoints.forEach(endpoint => {
-    // Without a callback, failures are ignored
     httpClient.getAsyncData({
       // The same URL as the XhrQueue plugin builds for an event
       url: new URL(removeDuplicateSlashes(`${dataPlaneUrl.pathname}/v1/${endpoint}`), dataPlaneUrl)
@@ -89,6 +94,14 @@ const warmUpDataPlaneConnection = (state: ApplicationState, httpClient: IHttpCli
         // Browsers reuse a preflight only for the same header names, so keep these in sync with
         // the ones the XhrQueue plugin adds to an event. The values don't matter.
         headers: { AnonymousId: '-', SentAt: '-' },
+      },
+      isRawResponse: true,
+      callback: response => {
+        // Browsers show failed requests in the console, and the SDK can't prevent that
+        if (response === undefined && !isFailureLogged) {
+          isFailureLogged = true;
+          logger.error(CONNECTION_WARM_UP_ERROR(CONFIG_MANAGER));
+        }
       },
     });
   });

@@ -121,7 +121,7 @@ class ConfigManager implements IConfigManager {
     this.getConfig();
 
     // After the source config request, so it can't take a connection that request needs
-    warmUpDataPlaneConnection(state, this.httpClient);
+    warmUpDataPlaneConnection(state, this.httpClient, this.logger);
   }
 
   /**
