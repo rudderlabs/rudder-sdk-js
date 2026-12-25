@@ -123,7 +123,11 @@ class EventRepository implements IEventRepository {
     });
 
     // Force start the data plane events queue processing after a timeout
-    if (state.loadOptions.value.bufferDataPlaneEventsUntilReady === true) {
+    // Pre-consent buffering is released only by resume()
+    if (
+      state.loadOptions.value.bufferDataPlaneEventsUntilReady === true &&
+      !bufferEventsBeforeConsent
+    ) {
       timeoutId = (globalThis as typeof window).setTimeout(() => {
         if (this.dataplaneEventsQueue?.scheduleTimeoutActive !== true) {
           this.dataplaneEventsQueue?.start();
