@@ -219,6 +219,7 @@ export type LoadOptions = {
   polyfillURL?: string; // Legacy build only; the modern build never loads polyfills
   useGlobalIntegrationsConfigInEvents?: boolean;
   bufferDataPlaneEventsUntilReady?: boolean;
+  warmUpConnection?: boolean; // defaults to true. Controls whether the SDK sends HEAD requests to the data plane at load, so the first event isn't delayed
   dataPlaneEventsBufferTimeout?: number;
   storage?: StorageOpts;
   preConsent?: PreConsentOptions;

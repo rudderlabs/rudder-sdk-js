@@ -1,8 +1,13 @@
 import type { IntegrationOpts } from '@rudderstack/analytics-js-common/types/Integration';
 import { clone, has, pick } from 'ramda';
 import { mergeDeepRight } from '@rudderstack/analytics-js-common/utilities/object';
+import { removeDuplicateSlashes } from '@rudderstack/analytics-js-common/utilities/url';
 import type { ApplicationState } from '@rudderstack/analytics-js-common/types/ApplicationState';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import type { IHttpClient } from '@rudderstack/analytics-js-common/types/HttpClient';
+import type { ILogger } from '@rudderstack/analytics-js-common/types/Logger';
+import { CONFIG_MANAGER } from '@rudderstack/analytics-js-common/constants/loggerContexts';
+import { CONNECTION_WARM_UP_ERROR } from '../../constants/logMessages';
 
 /**
  * Filters and returns the user supplied integrations config that should take preference over the destination specific integrations config
@@ -53,4 +58,61 @@ const shouldBufferEventsForPreConsent = (state: ApplicationState): boolean =>
   state.consents.preConsent.value.enabled &&
   state.consents.preConsent.value.events?.delivery === 'buffer';
 
-export { getOverriddenIntegrationOptions, getFinalEvent, shouldBufferEventsForPreConsent };
+/**
+ * Starts the connection and the CORS preflights early, so they're usually ready for the first event.
+ * The server adds the delay of a request to the event timestamps, so a slow first request
+ * could make the first event appear after later ones.
+ * @param state Application state
+ * @param httpClient HTTP client instance
+ * @param logger Logger instance
+ */
+const warmUpDataPlaneConnection = (
+  state: ApplicationState,
+  httpClient: IHttpClient,
+  logger: ILogger,
+): void => {
+  // Beacons need no preflight and don't share the connections of these requests
+  if (
+    state.loadOptions.value.warmUpConnection === false ||
+    state.dataPlaneEvents.eventsQueuePluginName.value !== 'XhrQueue'
+  ) {
+    return;
+  }
+
+  const endpoints =
+    state.loadOptions.value.queueOptions?.batch?.enabled === true
+      ? ['batch']
+      : ['page', 'track', 'identify'];
+
+  const dataPlaneUrl = new URL(state.lifecycle.activeDataplaneUrl.value as string);
+  let isFailureLogged = false;
+
+  endpoints.forEach(endpoint => {
+    httpClient.getAsyncData({
+      // The same URL as the XhrQueue plugin builds for an event
+      url: new URL(removeDuplicateSlashes(`${dataPlaneUrl.pathname}/v1/${endpoint}`), dataPlaneUrl)
+        .href,
+      options: {
+        method: 'HEAD',
+        // Browsers reuse a preflight only for the same header names, so keep these in sync with
+        // the ones the XhrQueue plugin adds to an event. The values don't matter.
+        headers: { AnonymousId: '-', SentAt: '-' },
+      },
+      isRawResponse: true,
+      callback: response => {
+        // Browsers show failed requests in the console, and the SDK can't prevent that
+        if (response === undefined && !isFailureLogged) {
+          isFailureLogged = true;
+          logger.error(CONNECTION_WARM_UP_ERROR(CONFIG_MANAGER));
+        }
+      },
+    });
+  });
+};
+
+export {
+  getOverriddenIntegrationOptions,
+  getFinalEvent,
+  shouldBufferEventsForPreConsent,
+  warmUpDataPlaneConnection,
+};

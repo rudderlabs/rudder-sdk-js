@@ -142,8 +142,8 @@ describe('Test suite for the SDK', () => {
 
       expect((window.rudderanalytics as any).push).not.toBe(Array.prototype.push);
 
-      // one source configuration request, one page request, and one track request
-      expect(xhrMock.send).toHaveBeenCalledTimes(3);
+      // one source configuration request, three connection warm-up requests, one page request, and one track request
+      expect(xhrMock.send).toHaveBeenCalledTimes(6);
     });
 
     it('applies load, set, and clear context in preload invocation order', async () => {
@@ -183,9 +183,11 @@ describe('Test suite for the SDK', () => {
       it('sends preloaded calls before calls made while the SDK is initializing', async () => {
         // Answer the source config request asynchronously, like the network would
         xhrMock.send.mockImplementationOnce(() => {
+          // The connection warm-up requests that follow use the same mock
+          const { onload } = xhrMock;
           setTimeout(() => {
             window.rudderanalytics?.page('during-init');
-            xhrMock.onload();
+            onload();
           }, 0);
         });
         loadSDKScript();
@@ -226,8 +228,8 @@ describe('Test suite for the SDK', () => {
       window.rudderanalytics?.group(USER_GROUP_ID, USER_GROUP_TRAITS);
       window.rudderanalytics?.alias('new-user-id', USER_ID);
 
-      // one source config endpoint call and individual event requests
-      expect(xhrMock.send).toHaveBeenCalledTimes(6);
+      // one source config endpoint call, three connection warm-up requests and individual event requests
+      expect(xhrMock.send).toHaveBeenCalledTimes(9);
     });
 
     describe('getAnonymousId', () => {

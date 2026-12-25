@@ -25,6 +25,7 @@ import {
   SOURCE_DISABLED_ERROR,
 } from '../../constants/logMessages';
 import { removeTrailingSlashes } from '../utilities/url';
+import { warmUpDataPlaneConnection } from '../eventRepository/utils';
 import { APP_VERSION } from '../../constants/app';
 import { state } from '../../state';
 import { getIntegrationsCDNPath, getPluginsCDNPath } from './util/cdnPaths';
@@ -118,6 +119,9 @@ class ConfigManager implements IConfigManager {
     });
 
     this.getConfig();
+
+    // After the source config request, so it can't take a connection that request needs
+    warmUpDataPlaneConnection(state, this.httpClient, this.logger);
   }
 
   /**
