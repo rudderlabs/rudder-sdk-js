@@ -1,6 +1,7 @@
 import type { IntegrationOpts } from '@rudderstack/analytics-js-common/types/Integration';
 import { clone, has, pick } from 'ramda';
 import { mergeDeepRight } from '@rudderstack/analytics-js-common/utilities/object';
+import { removeDuplicateSlashes } from '@rudderstack/analytics-js-common/utilities/url';
 import type { ApplicationState } from '@rudderstack/analytics-js-common/types/ApplicationState';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 import type { IHttpClient } from '@rudderstack/analytics-js-common/types/HttpClient';
@@ -75,10 +76,14 @@ const warmUpDataPlaneConnection = (state: ApplicationState, httpClient: IHttpCli
       ? ['batch']
       : ['page', 'track', 'identify'];
 
+  const dataPlaneUrl = new URL(state.lifecycle.activeDataplaneUrl.value as string);
+
   endpoints.forEach(endpoint => {
     // Without a callback, failures are ignored
     httpClient.getAsyncData({
-      url: `${state.lifecycle.activeDataplaneUrl.value}/v1/${endpoint}`,
+      // The same URL as the XhrQueue plugin builds for an event
+      url: new URL(removeDuplicateSlashes(`${dataPlaneUrl.pathname}/v1/${endpoint}`), dataPlaneUrl)
+        .href,
       options: {
         method: 'HEAD',
         // Browsers reuse a preflight only for the same header names, so keep these in sync with

@@ -182,15 +182,14 @@ describe('Test suite for the SDK', () => {
 
       it('sends preloaded calls before calls made while the SDK is initializing', async () => {
         // Answer the source config request asynchronously, like the network would
-        const { send } = xhrMock;
-        const defaultSend = send.getMockImplementation();
-        send.mockImplementation(() => {
-          if (!xhrMock.open.mock.lastCall[1].includes('/sourceConfig')) {
-            defaultSend();
-            return;
-          }
+        // It follows the three connection warm-up requests
+        const answer = () => xhrMock.onload();
+        xhrMock.send
+          .mockImplementationOnce(answer)
+          .mockImplementationOnce(answer)
+          .mockImplementationOnce(answer);
+        xhrMock.send.mockImplementationOnce(() => {
           setTimeout(() => {
-            send.mockImplementation(defaultSend);
             window.rudderanalytics?.page('during-init');
             xhrMock.onload();
           }, 0);

@@ -73,6 +73,8 @@ describe('ConfigManager', () => {
       defaultErrorHandler,
       defaultLogger,
     );
+    // The SDK validates it before it gets here
+    state.lifecycle.dataPlaneUrl.value = sampleDataPlaneUrl;
     activeTimers = [];
   });
 
@@ -543,6 +545,18 @@ describe('ConfigManager', () => {
       expect(getAsyncData.mock.calls.map(([{ url }]) => url)).toEqual(expectedUrls);
     });
 
+    it('should use the event URL if the data plane URL has a query string', () => {
+      state.lifecycle.writeKey.value = sampleWriteKey;
+      state.lifecycle.dataPlaneUrl.value = `${sampleDataPlaneUrl}/proxy//ingest?foo=bar#sdk`;
+      state.loadOptions.value.queueOptions = { batch: { enabled: true } };
+
+      configManagerInstance.init();
+
+      expect(getAsyncData.mock.calls.map(([{ url }]) => url)).toEqual([
+        `${sampleDataPlaneUrl}/proxy/ingest/v1/batch`,
+      ]);
+    });
+
     it('should use the header names of an event, before fetching the source config', () => {
       configManagerInstance.getConfig = jest.fn(() => {
         expect(getAsyncData).toHaveBeenCalledTimes(3);
@@ -560,6 +574,7 @@ describe('ConfigManager', () => {
 
     it('should not report or log a failed warm-up', async () => {
       getAsyncData.mockRestore();
+      defaultHttpClient.init(defaultErrorHandler);
       const answered: string[] = [];
       server.use(
         http.head(eventUrls[0]!, ({ request }) => {
