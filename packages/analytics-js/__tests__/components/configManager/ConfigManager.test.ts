@@ -533,6 +533,7 @@ describe('ConfigManager', () => {
       ],
       ['each event URL before consent, even if events are buffered', buffered, eventUrls],
       ['no URL if events are sent as beacons', { useBeacon: true }, []],
+      ['no URL if the warm-up is turned off', { warmUpConnection: false }, []],
     ])('should warm up %s', (_, loadOptions, expectedUrls) => {
       state.capabilities.isBeaconAvailable.value = true;
 
@@ -592,7 +593,7 @@ describe('ConfigManager', () => {
       expect(defaultErrorHandler.onError).not.toHaveBeenCalled();
       expect(defaultLogger.error).toHaveBeenCalledTimes(1);
       expect(defaultLogger.error).toHaveBeenCalledWith(
-        `ConfigManager:: The "HEAD" requests that prepare the connection to the data plane failed. You can ignore this error and the browser's errors for these requests. Event delivery is not affected.`,
+        `ConfigManager:: The "HEAD" requests that prepare the connection to the data plane failed. You can ignore this error and the browser's errors for these requests. Event delivery is not affected. To stop these requests, set the "warmUpConnection" load API option to false.`,
       );
     });
 

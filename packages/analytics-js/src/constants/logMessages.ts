@@ -280,7 +280,7 @@ const PAGE_UNLOAD_ON_BEACON_DISABLED_WARNING = (context: string) =>
   `${context}${LOG_CONTEXT_SEPARATOR}Page Unloaded event can only be tracked when the Beacon transport is active. Please enable "useBeacon" load API option.`;
 
 const CONNECTION_WARM_UP_ERROR = (context: string) =>
-  `${context}${LOG_CONTEXT_SEPARATOR}The "HEAD" requests that prepare the connection to the data plane failed. You can ignore this error and the browser's errors for these requests. Event delivery is not affected.`;
+  `${context}${LOG_CONTEXT_SEPARATOR}The "HEAD" requests that prepare the connection to the data plane failed. You can ignore this error and the browser's errors for these requests. Event delivery is not affected. To stop these requests, set the "warmUpConnection" load API option to false.`;
 
 const UNKNOWN_PLUGINS_WARNING = (context: string, unknownPlugins: string[]) =>
   `${context}${LOG_CONTEXT_SEPARATOR}Ignoring unknown plugins: ${unknownPlugins.join(', ')}.`;

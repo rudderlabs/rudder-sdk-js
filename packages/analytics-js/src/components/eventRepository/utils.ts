@@ -72,7 +72,10 @@ const warmUpDataPlaneConnection = (
   logger: ILogger,
 ): void => {
   // Beacons need no preflight and don't share the connections of these requests
-  if (state.dataPlaneEvents.eventsQueuePluginName.value !== 'XhrQueue') {
+  if (
+    state.loadOptions.value.warmUpConnection === false ||
+    state.dataPlaneEvents.eventsQueuePluginName.value !== 'XhrQueue'
+  ) {
     return;
   }
 
