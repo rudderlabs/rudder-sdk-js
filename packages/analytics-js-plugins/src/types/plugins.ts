@@ -19,6 +19,8 @@ export type QueueItem<T = QueueItemData> = {
   retryReason?: string;
   // Set only when `retryNow` brings the item forward: when it was due before that
   originalTime?: number;
+  // Set only when a takeover brings the item forward: when it is due. An attempt before that doesn't count
+  dueTime?: number;
   // Queue metadata used for batching. It is never sent.
   identifier?: string;
 };
