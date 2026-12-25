@@ -417,6 +417,59 @@ describe('RudderEventFactory', () => {
     });
   });
 
+  describe('when anonymous ID storage is off', () => {
+    beforeEach(() => {
+      state.storage.entries.value = { anonymousId: { type: 'none' } };
+    });
+
+    it.each<[string, APIEvent]>([
+      ['page', { type: 'page', name: 'name' }],
+      ['track', { type: 'track', name: 'name' }],
+      ['identify', { type: 'identify' }],
+      ['group', { type: 'group', groupId: 'group_id' }],
+      ['alias', { type: 'alias', to: 'new_user_id' }],
+    ])('should not generate an anonymous ID for a %s event with a user ID', (_type, apiEvent) => {
+      expect(rudderEventFactory.create(apiEvent)).not.toHaveProperty('anonymousId');
+    });
+
+    // When the user ID is not stored either, only the call itself has it
+    it.each<[string, APIEvent]>([
+      ['identify', { type: 'identify', userId: 'new_user_id' }],
+      ['alias', { type: 'alias', to: 'new_user_id' }],
+    ])('should use the user ID given to an %s call', (_type, apiEvent) => {
+      state.session.userId.value = '';
+
+      const event = rudderEventFactory.create(apiEvent);
+
+      expect(event.userId).toBe('new_user_id');
+      expect(event).not.toHaveProperty('anonymousId');
+    });
+
+    it.each<[string, string, APIEvent]>([
+      ['empty', '', { type: 'track', name: 'name' }],
+      ['whitespace', '  ', { type: 'track', name: 'name' }],
+      ['empty', 'user_id', { type: 'alias', to: '' }],
+      ['whitespace', 'user_id', { type: 'alias', to: '  ' }],
+    ])(
+      'should generate an anonymous ID when the user ID is %s (stored: "%s")',
+      (_name, storedUserId, apiEvent) => {
+        state.session.userId.value = storedUserId;
+
+        expect(rudderEventFactory.create(apiEvent).anonymousId).toBe('test_uuid');
+      },
+    );
+
+    it('should keep the anonymous ID given in the options', () => {
+      const event = rudderEventFactory.create({
+        type: 'track',
+        name: 'name',
+        options: { anonymousId: 'custom_anon_id' },
+      });
+
+      expect(event).toMatchObject({ userId: 'user_id', anonymousId: 'custom_anon_id' });
+    });
+  });
+
   it('should generate an alias event if alias event data is provided', () => {
     const apiEvent = {
       type: 'alias',

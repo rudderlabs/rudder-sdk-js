@@ -21,6 +21,11 @@ describe('handleCommonFields', () => {
     { event: 'setCustomerId', id: md5('u1').toString() },
     { event: 'setRetailerVisitorId', id: md5('a1').toString() },
   ];
+  it('should leave out the visitor ID when the event has no anonymousId', () => {
+    const { anonymousId, ...message } = inputEvent.message;
+    const out = handleCommonFields({ message }, 'md5');
+    expect(out.map(({ event }) => event)).toEqual(['setCustomerId', 'setEmail']);
+  });
   it('when properties.email is present, for md5 hashmethod the relevant mapping should be included', () => {
     const out = handleCommonFields(inputEvent, 'md5');
     expect(out).toEqual([

@@ -69,7 +69,10 @@ const handleCommonFields = (rudderElement, hashMethod) => {
 
   const finalRequest = [
     { event: 'setCustomerId', id: md5(userId).toString() },
-    { event: 'setRetailerVisitorId', id: md5(anonymousId).toString() },
+    // Identified users have no anonymousId when its storage is off
+    ...(isDefinedAndNotNull(anonymousId)
+      ? [{ event: 'setRetailerVisitorId', id: md5(anonymousId).toString() }]
+      : []),
   ];
 
   if (properties?.email) {
