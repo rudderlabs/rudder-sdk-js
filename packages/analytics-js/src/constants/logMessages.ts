@@ -173,6 +173,9 @@ const INVALID_CUSTOM_CONTEXT_WARNING = (logContext: string): string =>
 const UNSUPPORTED_BEACON_API_WARNING = (context: string): string =>
   `${context}${LOG_CONTEXT_SEPARATOR}The Beacon API is not supported by your browser. The events will be sent using XHR instead.`;
 
+const SEQUENTIAL_DELIVERY_WITH_BEACON_WARNING = (context: string): string =>
+  `${context}${LOG_CONTEXT_SEPARATOR}The "sequentialDelivery" queue option is ignored as the events are sent using the Beacon API.`;
+
 const TIMEOUT_NOT_NUMBER_WARNING = (
   context: string,
   timeout: number | undefined,
@@ -303,6 +306,7 @@ export {
   INVALID_CONTEXT_OBJECT_WARNING,
   INVALID_CUSTOM_CONTEXT_WARNING,
   UNSUPPORTED_BEACON_API_WARNING,
+  SEQUENTIAL_DELIVERY_WITH_BEACON_WARNING,
   TIMEOUT_NOT_NUMBER_WARNING,
   TIMEOUT_ZERO_WARNING,
   TIMEOUT_NOT_RECOMMENDED_WARNING,

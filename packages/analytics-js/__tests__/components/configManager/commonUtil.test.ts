@@ -860,6 +860,26 @@ describe('Config Manager Common Utilities', () => {
       expect(state.dataPlaneEvents.eventsQueuePluginName.value).toMatch('BeaconQueue');
     });
 
+    it.each([
+      [true, true, 1],
+      [true, false, 0],
+      [false, true, 0],
+    ])(
+      'should warn that sequential delivery is ignored only if the events are sent using the Beacon API (beacon available: %s, sequential: %s)',
+      (isBeaconAvailable, sequentialDelivery, count) => {
+        state.loadOptions.value.useBeacon = true;
+        state.loadOptions.value.queueOptions = { sequentialDelivery };
+        state.capabilities.isBeaconAvailable.value = isBeaconAvailable;
+
+        updateDataPlaneEventsStateFromLoadOptions(mockLogger);
+
+        const warnings = (mockLogger.warn as jest.Mock).mock.calls.filter(([message]) =>
+          message.includes('sequentialDelivery'),
+        );
+        expect(warnings).toHaveLength(count);
+      },
+    );
+
     it('should set the events queue plugin name to XhrQueue if beacon transport is selected but not available', () => {
       state.loadOptions.value.useBeacon = true;
 

@@ -16,6 +16,17 @@ When a page takes over a queue, it decides when to retry each task by its last a
 - Answered by the server (e.g., 429 or 5xx): when the rest of its delay has passed. The time without an open page counts.
 - No answer (e.g., a network error, a timeout, or a page that went away before the answer): at once. If the task was not due yet and this attempt gets no answer either, it doesn't count towards `maxAttempts`: the task keeps its attempt number and its planned retry time.
 
+### Sequential delivery
+
+By default, the queue processes up to `maxItems` tasks at the same time, and sorts the waiting ones by the time they are due. With `sequentialDelivery: true`, it keeps them in order instead:
+
+- It processes one task at a time. The next one starts only when that one succeeds or gets no more retries.
+- A failed task goes back to the front, unchanged. The others wait until it is due again. When the browser is back online, the first task is retried early if its last attempt got no answer.
+- Tasks from the previous page of the same browser tab go before the page's own. Tasks from any other queue go after the ones that are waiting then.
+- `maxItems` limits the waiting events, including those inside batches. The oldest ones are dropped first, even a failed task at the front. So, keep it well above the batch size.
+
+When a batch closes, it is split by identifier. So, only the order of the events with the same identifier is kept inside it.
+
 ## API
 
 ### new RetryQueue(name, [opts], processFunc(item, done(err, res)))
@@ -44,6 +55,7 @@ var options = {
   backoffFactor: 2,      // exponential backoff factor (attempts^n)
   backoffJitter: 0,      // jitter factor for backoff calcs (0 is usually fine)
   maxItems: Infinity     // queue high water mark (we suggest 100 as a max)
+  sequentialDelivery: false // process one item at a time, in order (see below)
   maxAttempts: Infinity  // max retry attempts before discarding
 };
 
@@ -161,7 +173,7 @@ queue.stop();
 
 ### .retryNow
 
-Retries the waiting items right away, up to the number of free slots (`maxItems` minus the items in progress and those already due). The rest keep their delay, and so do items whose last attempt was answered by the server (for example, with 429 or 5xx). The early attempt counts towards `maxAttempts`. If it gets no response either, the item goes back to its original retry time, or is retried right away if that time has passed. Does nothing if the queue is not started. `XhrQueue` calls it when the browser comes back online.
+Retries the waiting items right away, up to the number of free slots (`maxItems` minus the items in progress and those already due). With `sequentialDelivery`, it retries only the first item, if nothing is in progress. The rest keep their delay, and so do items whose last attempt was answered by the server (for example, with 429 or 5xx). The early attempt counts towards `maxAttempts`. If it gets no response either, the item goes back to its original retry time, or is retried right away if that time has passed. Does nothing if the queue is not started. `XhrQueue` calls it when the browser comes back online.
 
 ```javascript
 queue.retryNow();
