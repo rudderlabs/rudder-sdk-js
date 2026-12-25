@@ -83,8 +83,10 @@ export type QueueOpts = {
   backoffJitter?: number;
   // Maximum number of retries; 0 disables retries
   maxAttempts?: number;
-  // Maximum number of events/events batch in storage
+  // Maximum number of events/events batch in storage. With `sequentialDelivery`, the maximum number of waiting events
   maxItems?: number;
+  // Whether to deliver the events in order, one request at a time. Off by default. Ignored if the events are sent using the Beacon API
+  sequentialDelivery?: boolean;
   // Options for batched requests
   batch?: BatchOpts;
   // The scale factor applied to the default timer values
@@ -187,7 +189,7 @@ export type LoadOptions = {
   /** Load-only policy: strict skips unsupported vendor SDKs; otherwise pinned by default. */
   vendorSdkVersionPolicy?: VendorSdkVersionPolicy;
   configUrl?: string; // defaults to https://api.rudderstack.com
-  queueOptions?: QueueOpts; // defaults to { maxRetryDelay: 540000, minRetryDelay: 1000, backoffFactor: 2, backoffJitter: 0.2, maxAttempts: 30 (~3h of retries), maxItems: 100 }
+  queueOptions?: QueueOpts; // defaults to { maxRetryDelay: 540000, minRetryDelay: 1000, backoffFactor: 2, backoffJitter: 0.2, maxAttempts: 30 (~3h of retries), maxItems: 100 (1000 with sequentialDelivery) }
   loadIntegration?: boolean; // defaults to true.
   sessions?: SessionOpts;
   secureCookie?: boolean; // defaults to false.

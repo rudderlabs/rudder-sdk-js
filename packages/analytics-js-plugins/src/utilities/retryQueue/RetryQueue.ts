@@ -93,6 +93,7 @@ class RetryQueue implements IQueue<QueueItemData> {
   backoff: QueueBackoff;
   schedule: Schedule;
   processId: string;
+  sequentialDelivery: boolean;
   logger?: ILogger;
   batch: BatchOpts;
   flushBatchTaskId?: string;
@@ -104,7 +105,7 @@ class RetryQueue implements IQueue<QueueItemData> {
    * Constructs a RetryQueue backed by localStorage
    *
    * @param {String} name The name of the queue. Will be used to find abandoned queues and retry their items
-   * @param {QueueOpts} [options] Optional argument to override `maxItems`, `maxAttempts`, `minRetryDelay`, `maxRetryDelay`, `backoffFactor` and `backoffJitter`.
+   * @param {QueueOpts} [options] Optional argument to override `sequentialDelivery`, `maxItems`, `maxAttempts`, `minRetryDelay`, `maxRetryDelay`, `backoffFactor` and `backoffJitter`.
    * @param {QueueProcessCallback} queueProcessCb The function to call in order to process an item added to the queue
    * @param {IStoreManager} storeManager The store manager instance to use
    * @param {StorageType} [storageType] The storage type to use. Defaults to LOCAL_STORAGE
@@ -131,6 +132,7 @@ class RetryQueue implements IQueue<QueueItemData> {
 
     this.maxItems = options.maxItems || DEFAULT_MAX_ITEMS;
     this.maxAttempts = options.maxAttempts ?? DEFAULT_MAX_RETRY_ATTEMPTS;
+    this.sequentialDelivery = options.sequentialDelivery === true;
 
     this.batch = { enabled: false };
     this.configureBatchMode(options);
@@ -456,7 +458,8 @@ class RetryQueue implements IQueue<QueueItemData> {
     }
 
     // when batching is enabled, `curEntries` could be empty if the batch criteria is not met
-    if (curEntries.length > 0) {
+    // With sequential delivery, the new item can still take the place of an older one
+    if (curEntries.length > 0 || this.sequentialDelivery) {
       this.pushToMainQueue(curEntries);
     }
   }
@@ -508,11 +511,48 @@ class RetryQueue implements IQueue<QueueItemData> {
     return curEntries;
   }
 
+  /**
+   * Saves the queue in the given order, and processes it. For sequential delivery.
+   * Drops the oldest waiting events over `maxItems`, including those inside batches.
+   */
+  private saveInOrder(queue: QueueItem[]) {
+    const batchQueue = (this.getStorageEntry(QueueStatuses.BATCH_QUEUE) ?? []) as QueueItem[];
+    const getSize = ({ item }: QueueItem) => (Array.isArray(item) ? item.length : 1);
+    let excess =
+      queue.reduce((total, entry) => total + getSize(entry), batchQueue.length) - this.maxItems;
+
+    while (excess > 0 && queue.length > 0) {
+      const oldest = queue[0] as QueueItem;
+      const size = getSize(oldest);
+      if (size > excess) {
+        (oldest.item as QueueItemData[]).splice(0, excess);
+      } else {
+        queue.shift();
+      }
+      excess -= size;
+    }
+
+    if (excess > 0) {
+      this.setStorageEntry(QueueStatuses.BATCH_QUEUE, batchQueue.slice(excess));
+    }
+    this.setStorageEntry(QueueStatuses.QUEUE, queue);
+
+    if (this.scheduleTimeoutActive) {
+      this.processHead();
+    }
+  }
+
   pushToMainQueue(curEntries: QueueItem<QueueItemData>[]) {
     let queue =
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
 
     queue.push(...curEntries);
+
+    if (this.sequentialDelivery) {
+      this.saveInOrder(queue);
+      return;
+    }
+
     queue = queue.sort(sortByTime);
 
     let excess = queue.length - this.maxItems;
@@ -634,7 +674,7 @@ class RetryQueue implements IQueue<QueueItemData> {
         time = Math.min(time, originalTime as number);
       }
 
-      this.enqueue({
+      const entry = {
         item,
         attemptNumber: attemptNumberToUse,
         time,
@@ -645,7 +685,16 @@ class RetryQueue implements IQueue<QueueItemData> {
         reclaimed,
         retryReason,
         identifier,
-      });
+      };
+      if (this.sequentialDelivery) {
+        // It goes again before anything else, as it is
+        this.saveInOrder([
+          entry,
+          ...((this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[]),
+        ]);
+      } else {
+        this.enqueue(entry);
+      }
     } else {
       // Discard item
     }
@@ -696,6 +745,10 @@ class RetryQueue implements IQueue<QueueItemData> {
       criteriaMet: !canSplit && (lengthCriteriaMet || sizeCriteriaMet || sizeCriteriaExceeded),
       criteriaExceeded: canSplit,
     };
+  }
+
+  private getMaxInProgress() {
+    return this.sequentialDelivery ? 1 : this.maxItems;
   }
 
   processHead() {
@@ -750,12 +803,13 @@ class RetryQueue implements IQueue<QueueItemData> {
     const inProgress =
       (this.getStorageEntry(QueueStatuses.IN_PROGRESS) as Nullable<Record<string, any>>) ?? {};
     let inProgressSize = Object.keys(inProgress).length;
+    const maxInProgress = this.getMaxInProgress();
 
     // eslint-disable-next-line no-plusplus
     while (
       queue.length > 0 &&
       (queue[0] as QueueItem).time <= now &&
-      inProgressSize++ < this.maxItems
+      inProgressSize++ < maxInProgress
     ) {
       const el = queue.shift();
       if (el) {
@@ -864,7 +918,7 @@ class RetryQueue implements IQueue<QueueItemData> {
     if (
       this.scheduleTimeoutActive &&
       queue.length > 0 &&
-      Object.keys(inProgress).length < this.maxItems
+      Object.keys(inProgress).length < this.getMaxInProgress()
     ) {
       this.processId = this.schedule.run(
         this.processHead,
@@ -885,8 +939,10 @@ class RetryQueue implements IQueue<QueueItemData> {
       const now = this.schedule.now();
       // Only bring forward the entries that can be sent now
       let freeSlots =
-        this.maxItems - Object.keys(this.getStorageEntry(QueueStatuses.IN_PROGRESS) ?? {}).length;
-      queue.forEach(entry => {
+        this.getMaxInProgress() -
+        Object.keys(this.getStorageEntry(QueueStatuses.IN_PROGRESS) ?? {}).length;
+      // With sequential delivery, the others have to wait for the first one
+      (this.sequentialDelivery ? queue.slice(0, 1) : queue).forEach(entry => {
         // The queue is sorted by time, so the entries that are already due take the slots first
         if (freeSlots > 0 && (entry.time <= now || !isAnsweredByServer(entry.retryReason))) {
           if (entry.time > now) {
@@ -896,7 +952,9 @@ class RetryQueue implements IQueue<QueueItemData> {
           freeSlots -= 1;
         }
       });
-      queue.sort(sortByTime);
+      if (!this.sequentialDelivery) {
+        queue.sort(sortByTime);
+      }
       this.setStorageEntry(QueueStatuses.QUEUE, queue);
       this.processHead();
     }
@@ -1040,7 +1098,11 @@ class RetryQueue implements IQueue<QueueItemData> {
     }
 
     const queue = goesFirst ? [...claimed, ...our.queue] : [...our.queue, ...claimed];
-    this.setStorageEntry(QueueStatuses.QUEUE, queue.sort(sortByTime));
+    if (this.sequentialDelivery) {
+      this.saveInOrder(queue);
+    } else {
+      this.setStorageEntry(QueueStatuses.QUEUE, queue.sort(sortByTime));
+    }
 
     // remove all keys one by on next tick to avoid NS_ERROR_STORAGE_BUSY error
     this.clearQueueEntries(other, 1);

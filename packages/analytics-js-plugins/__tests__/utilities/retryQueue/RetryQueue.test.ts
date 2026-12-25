@@ -1645,6 +1645,289 @@ describe('Queue', () => {
     });
   });
 
+  describe('sequential delivery', () => {
+    const DELAY = 1000;
+    let requests: {
+      items: QueueItemData;
+      done: DoneCallback;
+      info: { retryAttemptNumber: number };
+    }[];
+
+    const createQueue = (options = {}) => {
+      requests = [];
+      const sequentialQueue = new RetryQueue(
+        'test-sequential',
+        { sequentialDelivery: true, minRetryDelay: DELAY, backoffJitter: 0, ...options },
+        jest.fn((items, done, info) => requests.push({ items, done, info })),
+        defaultStoreManager,
+        undefined,
+        defaultLogger,
+      );
+      sequentialQueue.schedule = schedule;
+      return sequentialQueue;
+    };
+    const add = (target: RetryQueue, items: string[]) =>
+      items.forEach(item => target.addItem(item));
+    const getSent = () => requests.map(({ items }) => items);
+    const getLast = () => requests[requests.length - 1]!;
+    const succeed = () => {
+      getLast().done();
+      jest.advanceTimersByTime(0);
+    };
+    const fail = (retryReason = 'server-503') => {
+      getLast().done(new Error('failed'), { retryReason });
+      jest.advanceTimersByTime(0);
+    };
+    const getItems = (target: RetryQueue, key = 'queue') =>
+      (target.getStorageEntry(key) as QueueItem[]).map(({ item }) => item);
+    const createDonor = (entries: Record<string, unknown>) => {
+      const donor = new Store(
+        {
+          name: 'test-sequential',
+          id: 'donor',
+          validKeys: QueueStatuses,
+          errorHandler: defaultStoreManager.errorHandler,
+          logger: defaultStoreManager.logger,
+        },
+        defaultLocalStorage,
+        defaultPluginsManager,
+      );
+      Object.entries(entries).forEach(([key, value]) => donor.set(key, value));
+      return donor;
+    };
+
+    let sequentialQueue: RetryQueue;
+
+    afterEach(() => {
+      sequentialQueue.stop();
+      (globalThis as typeof window).sessionStorage.clear();
+    });
+
+    it('should send one request at a time, in order', () => {
+      sequentialQueue = createQueue();
+      sequentialQueue.start();
+      add(sequentialQueue, ['a', 'b', 'c']);
+      jest.advanceTimersByTime(60000);
+      expect(getSent()).toEqual(['a']);
+
+      succeed();
+      expect(getSent()).toEqual(['a', 'b']);
+      succeed();
+      expect(getSent()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('should retry a failed item before the next ones, also when it is due later than them', () => {
+      sequentialQueue = createQueue();
+      sequentialQueue.start();
+      add(sequentialQueue, ['a', 'b']);
+      fail();
+      add(sequentialQueue, ['c']);
+
+      jest.advanceTimersByTime(DELAY - 1);
+      expect(getSent()).toEqual(['a']);
+      expect(getItems(sequentialQueue)).toEqual(['a', 'b', 'c']);
+      jest.advanceTimersByTime(1);
+      expect(getSent()).toEqual(['a', 'a']);
+      succeed();
+      succeed();
+      expect(getSent()).toEqual(['a', 'a', 'b', 'c']);
+    });
+
+    it('should go on with the next item after the last attempt', () => {
+      sequentialQueue = createQueue({ maxAttempts: 0 });
+      sequentialQueue.start();
+      add(sequentialQueue, ['a', 'b']);
+      fail();
+
+      expect(getSent()).toEqual(['a', 'b']);
+    });
+
+    it('should retry a failed batch unchanged', () => {
+      sequentialQueue = createQueue({ batch: { enabled: true, maxItems: 2 } });
+      sequentialQueue.start();
+      add(sequentialQueue, ['a', 'b', 'c', 'd', 'e']);
+      fail();
+      jest.advanceTimersByTime(DELAY);
+      succeed();
+
+      expect(getSent()).toEqual([
+        ['a', 'b'],
+        ['a', 'b'],
+        ['c', 'd'],
+      ]);
+      expect(getItems(sequentialQueue, 'batchQueue')).toEqual(['e']);
+    });
+
+    it('should not batch a single item that failed', () => {
+      sequentialQueue = createQueue({ batch: { enabled: true, maxItems: 2 } });
+      sequentialQueue.start();
+      add(sequentialQueue, ['b']);
+      sequentialQueue.reclaim(
+        createDonor({ queue: [{ item: 'a', attemptNumber: 0, id: 'a' }] }),
+        true,
+      );
+      fail();
+
+      expect(getItems(sequentialQueue)).toEqual(['a']);
+      expect(getItems(sequentialQueue, 'batchQueue')).toEqual(['b']);
+    });
+
+    describe('when the browser is back online', () => {
+      it('should retry the first item at once if its last attempt got no response', () => {
+        sequentialQueue = createQueue();
+        sequentialQueue.start();
+        add(sequentialQueue, ['a', 'b']);
+        fail('server-0');
+        sequentialQueue.retryNow();
+
+        expect(getSent()).toEqual(['a', 'a']);
+      });
+
+      it('should wait if the server answered the first item, whatever is behind it', () => {
+        sequentialQueue = createQueue();
+        sequentialQueue.reclaim(
+          createDonor({
+            queue: [
+              {
+                item: 'a',
+                attemptNumber: 1,
+                time: schedule.now() + DELAY,
+                lastAttemptedAt: schedule.now(),
+                id: 'a',
+                retryReason: 'server-503',
+              },
+              {
+                item: 'b',
+                attemptNumber: 1,
+                time: schedule.now() + DELAY,
+                lastAttemptedAt: schedule.now(),
+                id: 'b',
+                retryReason: 'server-0',
+              },
+            ],
+          }),
+        );
+        sequentialQueue.start();
+        sequentialQueue.retryNow();
+        expect(getSent()).toEqual([]);
+        expect(getItems(sequentialQueue)).toEqual(['a', 'b']);
+
+        jest.advanceTimersByTime(DELAY);
+        succeed();
+        expect(getSent()).toEqual(['a', 'b']);
+      });
+    });
+
+    describe('when it takes over another queue', () => {
+      const entries = {
+        inProgress: { id: { item: 'a', attemptNumber: 0, time: 0, lastAttemptedAt: 0 } },
+        queue: [{ item: 'b', attemptNumber: 0, time: 0, id: 'b' }],
+        batchQueue: [{ item: 'c', attemptNumber: 0, time: 0, id: 'c' }],
+        ack: 0,
+      };
+
+      it('should put the items of the previous page of the same tab before its own', () => {
+        sequentialQueue = createQueue();
+        createDonor(entries);
+        (globalThis as typeof window).sessionStorage.setItem('test-sequential.handover', 'donor');
+        add(sequentialQueue, ['d']);
+        sequentialQueue.start();
+        [1, 2, 3].forEach(succeed);
+
+        expect(getSent()).toEqual(['a', 'b', 'c', 'd']);
+      });
+
+      it('should put the items of any other tab after its own, even if they are older', () => {
+        jest.setSystemTime(5000);
+        sequentialQueue = createQueue();
+        add(sequentialQueue, ['d', 'e']);
+        sequentialQueue.start();
+        sequentialQueue.reclaim(createDonor(entries));
+        fail();
+        jest.advanceTimersByTime(DELAY);
+        [1, 2, 3, 4].forEach(succeed);
+
+        expect(getSent()).toEqual(['d', 'd', 'e', 'a', 'b', 'c']);
+      });
+
+      it('should make its own events wait for a retry that the server answered', () => {
+        sequentialQueue = createQueue();
+        createDonor({
+          queue: [
+            {
+              item: 'a',
+              attemptNumber: 1,
+              time: schedule.now() + DELAY,
+              lastAttemptedAt: schedule.now(),
+              id: 'a',
+              retryReason: 'server-503',
+            },
+          ],
+          ack: 0,
+        });
+        (globalThis as typeof window).sessionStorage.setItem('test-sequential.handover', 'donor');
+        sequentialQueue.start();
+        add(sequentialQueue, ['b']);
+        jest.advanceTimersByTime(DELAY - 1);
+        expect(getSent()).toEqual([]);
+
+        jest.advanceTimersByTime(1);
+        succeed();
+        expect(getSent()).toEqual(['a', 'b']);
+      });
+    });
+
+    describe('when there are more waiting events than maxItems', () => {
+      it('should drop the oldest ones', () => {
+        sequentialQueue = createQueue({ maxItems: 2 });
+        sequentialQueue.start();
+        add(sequentialQueue, ['a', 'b', 'c', 'd']);
+
+        expect(getSent()).toEqual(['a']);
+        expect(getItems(sequentialQueue)).toEqual(['c', 'd']);
+      });
+
+      it('should drop a failed item if newer ones fill the queue, and go on with the next one', () => {
+        sequentialQueue = createQueue({ maxItems: 2 });
+        sequentialQueue.start();
+        add(sequentialQueue, ['a', 'b', 'c']);
+        fail();
+
+        expect(getSent()).toEqual(['a', 'b']);
+        expect(getItems(sequentialQueue)).toEqual(['c']);
+      });
+
+      it('should count the events inside batches', () => {
+        sequentialQueue = createQueue({ maxItems: 5, batch: { enabled: true, maxItems: 3 } });
+        add(sequentialQueue, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+
+        expect(getItems(sequentialQueue)).toEqual([['c'], ['d', 'e', 'f']]);
+        expect(getItems(sequentialQueue, 'batchQueue')).toEqual(['g']);
+      });
+
+      it('should drop from the unfinished batch when nothing else is waiting', () => {
+        sequentialQueue = createQueue({ maxItems: 2, batch: { enabled: true, maxItems: 10 } });
+        add(sequentialQueue, ['a', 'b', 'c']);
+
+        expect(getItems(sequentialQueue, 'batchQueue')).toEqual(['b', 'c']);
+      });
+
+      it('should drop the oldest ones after a takeover', () => {
+        sequentialQueue = createQueue({ maxItems: 2 });
+        sequentialQueue.start();
+        add(sequentialQueue, ['in flight', 'c']);
+        sequentialQueue.reclaim(
+          createDonor({
+            queue: ['a', 'b'].map(item => ({ item, attemptNumber: 0, time: 0, id: item })),
+          }),
+          true,
+        );
+
+        expect(getItems(sequentialQueue)).toEqual(['b', 'c']);
+      });
+    });
+  });
+
   it('should log an error when another running queue already uses the same name', () => {
     // Two running queues sharing a name reclaim each other's items. See SDK-5473.
     const loggerErrorSpy = jest.spyOn(defaultLogger, 'error').mockImplementation();

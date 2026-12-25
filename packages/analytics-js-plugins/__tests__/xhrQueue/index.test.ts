@@ -104,6 +104,28 @@ describe('XhrQueue', () => {
     addItemSpy.mockRestore();
   });
 
+  it.each([
+    [true, 1],
+    [false, 2],
+  ])(
+    'should send one request at a time only with sequential delivery (%s)',
+    (sequentialDelivery, expected) => {
+      state.loadOptions.value.queueOptions = { sequentialDelivery };
+      const queue = (XhrQueue()?.dataplaneEventsQueue as ExtensionPoint).init?.(
+        state,
+        defaultHttpClient,
+        defaultStoreManager,
+      ) as RetryQueue;
+      queue.start();
+      ['1', '2'].forEach(messageId => {
+        queue.addItem({ url: 'https://sampleurl.com/v1/track', headers: {}, event: { messageId } });
+      });
+
+      expect(defaultHttpClient.getAsyncData).toHaveBeenCalledTimes(expected);
+      queue.stop();
+    },
+  );
+
   it('should process queue item on start', () => {
     // Mock getAsyncData to return a successful response
 

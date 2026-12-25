@@ -5,7 +5,12 @@ import type { ApplicationState } from '@rudderstack/analytics-js-common/types/Ap
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 import type { Nullable } from '@rudderstack/analytics-js-common/types/Nullable';
 import { clone } from 'ramda';
-import { DATA_PLANE_API_VERSION, DEFAULT_RETRY_QUEUE_OPTIONS, XHR_QUEUE_PLUGIN } from './constants';
+import {
+  DATA_PLANE_API_VERSION,
+  DEFAULT_RETRY_QUEUE_OPTIONS,
+  DEFAULT_SEQUENTIAL_MAX_ITEMS,
+  XHR_QUEUE_PLUGIN,
+} from './constants';
 import type { XHRRetryQueueItemData, XHRQueueItemData, XHRBatchPayload } from './types';
 import { EVENT_DELIVERY_FAILURE_ERROR_PREFIX } from './logMessages';
 import {
@@ -29,7 +34,13 @@ const getBatchDeliveryPayload = (
 };
 
 const getNormalizedQueueOptions = (queueOpts: QueueOpts): QueueOpts =>
-  mergeDeepRight(DEFAULT_RETRY_QUEUE_OPTIONS, queueOpts);
+  mergeDeepRight(
+    {
+      ...DEFAULT_RETRY_QUEUE_OPTIONS,
+      ...(queueOpts?.sequentialDelivery === true && { maxItems: DEFAULT_SEQUENTIAL_MAX_ITEMS }),
+    },
+    queueOpts,
+  );
 
 const getDeliveryUrl = (dataplaneUrl: string, endpoint: string): string => {
   const dpUrl = new URL(dataplaneUrl);
