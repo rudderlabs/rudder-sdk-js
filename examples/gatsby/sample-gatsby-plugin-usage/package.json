@@ -37,7 +37,6 @@
   "overrides": {
     "glob@7": "14.0.6",
     "cookie": "0.7.0",
-    "css-select": "7.0.0",
     "css-what": "8.1.0",
     "domutils": "4.1.2",
     "path-to-regexp": "0.1.13",
