@@ -142,8 +142,8 @@ describe('Test suite for the SDK', () => {
 
       expect((window.rudderanalytics as any).push).not.toBe(Array.prototype.push);
 
-      // one source configuration request, one page request, and one track request
-      expect(xhrMock.send).toHaveBeenCalledTimes(3);
+      // three connection warm-up requests, one source configuration request, one page request, and one track request
+      expect(xhrMock.send).toHaveBeenCalledTimes(6);
     });
 
     it('applies load, set, and clear context in preload invocation order', async () => {
@@ -182,8 +182,15 @@ describe('Test suite for the SDK', () => {
 
       it('sends preloaded calls before calls made while the SDK is initializing', async () => {
         // Answer the source config request asynchronously, like the network would
-        xhrMock.send.mockImplementationOnce(() => {
+        const { send } = xhrMock;
+        const defaultSend = send.getMockImplementation();
+        send.mockImplementation(() => {
+          if (!xhrMock.open.mock.lastCall[1].includes('/sourceConfig')) {
+            defaultSend();
+            return;
+          }
           setTimeout(() => {
+            send.mockImplementation(defaultSend);
             window.rudderanalytics?.page('during-init');
             xhrMock.onload();
           }, 0);
@@ -226,8 +233,8 @@ describe('Test suite for the SDK', () => {
       window.rudderanalytics?.group(USER_GROUP_ID, USER_GROUP_TRAITS);
       window.rudderanalytics?.alias('new-user-id', USER_ID);
 
-      // one source config endpoint call and individual event requests
-      expect(xhrMock.send).toHaveBeenCalledTimes(6);
+      // three connection warm-up requests, one source config endpoint call and individual event requests
+      expect(xhrMock.send).toHaveBeenCalledTimes(9);
     });
 
     describe('getAnonymousId', () => {

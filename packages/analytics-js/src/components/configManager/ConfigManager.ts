@@ -25,6 +25,7 @@ import {
   SOURCE_DISABLED_ERROR,
 } from '../../constants/logMessages';
 import { removeTrailingSlashes } from '../utilities/url';
+import { warmUpDataPlaneConnection } from '../eventRepository/utils';
 import { APP_VERSION } from '../../constants/app';
 import { state } from '../../state';
 import { getIntegrationsCDNPath, getPluginsCDNPath } from './util/cdnPaths';
@@ -116,6 +117,8 @@ class ConfigManager implements IConfigManager {
       // Data in the loadOptions state is already normalized
       state.nativeDestinations.loadOnlyIntegrations.value = integrations as IntegrationOpts;
     });
+
+    warmUpDataPlaneConnection(state, this.httpClient);
 
     this.getConfig();
   }

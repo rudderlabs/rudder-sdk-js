@@ -3,6 +3,7 @@ import { clone, has, pick } from 'ramda';
 import { mergeDeepRight } from '@rudderstack/analytics-js-common/utilities/object';
 import type { ApplicationState } from '@rudderstack/analytics-js-common/types/ApplicationState';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import type { IHttpClient } from '@rudderstack/analytics-js-common/types/HttpClient';
 
 /**
  * Filters and returns the user supplied integrations config that should take preference over the destination specific integrations config
@@ -53,4 +54,44 @@ const shouldBufferEventsForPreConsent = (state: ApplicationState): boolean =>
   state.consents.preConsent.value.enabled &&
   state.consents.preConsent.value.events?.delivery === 'buffer';
 
-export { getOverriddenIntegrationOptions, getFinalEvent, shouldBufferEventsForPreConsent };
+/**
+ * Opens the connection and gets the CORS preflights answered before the first event is sent.
+ * The server adds the delay of a request to the event timestamps, so a slow first request
+ * could make the first event appear after later ones.
+ * @param state Application state
+ * @param httpClient HTTP client instance
+ */
+const warmUpDataPlaneConnection = (state: ApplicationState, httpClient: IHttpClient): void => {
+  // Beacons need no preflight and don't share the connections of these requests
+  if (
+    state.dataPlaneEvents.eventsQueuePluginName.value !== 'XhrQueue' ||
+    shouldBufferEventsForPreConsent(state)
+  ) {
+    return;
+  }
+
+  const endpoints =
+    state.loadOptions.value.queueOptions?.batch?.enabled === true
+      ? ['batch']
+      : ['page', 'track', 'identify'];
+
+  endpoints.forEach(endpoint => {
+    // Without a callback, failures are ignored
+    httpClient.getAsyncData({
+      url: `${state.lifecycle.activeDataplaneUrl.value}/v1/${endpoint}`,
+      options: {
+        method: 'HEAD',
+        // Browsers reuse a preflight only for the same header names, so keep these in sync with
+        // the ones the XhrQueue plugin adds to an event. The values don't matter.
+        headers: { AnonymousId: '-', SentAt: '-' },
+      },
+    });
+  });
+};
+
+export {
+  getOverriddenIntegrationOptions,
+  getFinalEvent,
+  shouldBufferEventsForPreConsent,
+  warmUpDataPlaneConnection,
+};

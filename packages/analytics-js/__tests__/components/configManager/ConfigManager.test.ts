@@ -495,4 +495,91 @@ describe('ConfigManager', () => {
     }, 1);
     activeTimers.push(timer);
   });
+
+  describe('connection warm-up', () => {
+    const buffered = {
+      consentManagement: { enabled: true, provider: 'custom' as const },
+      preConsent: { enabled: true, events: { delivery: 'buffer' as const } },
+    };
+    const eventUrls = ['page', 'track', 'identify'].map(type => `${sampleDataPlaneUrl}/v1/${type}`);
+
+    const initWith = (loadOptions: Partial<LoadOptions>) => {
+      state.lifecycle.writeKey.value = sampleWriteKey;
+      state.lifecycle.dataPlaneUrl.value = `${sampleDataPlaneUrl}/`;
+      state.loadOptions.value = { ...state.loadOptions.value, ...loadOptions };
+      configManagerInstance.init();
+    };
+
+    let getAsyncData: jest.SpyInstance;
+
+    beforeEach(() => {
+      getAsyncData = jest.spyOn(defaultHttpClient, 'getAsyncData').mockImplementation(() => {});
+      configManagerInstance.getConfig = jest.fn();
+    });
+
+    afterEach(() => {
+      getAsyncData.mockRestore();
+    });
+
+    it.each<[string, Partial<LoadOptions>, string[]]>([
+      ['each event URL', {}, eventUrls],
+      [
+        'only the batch URL if batching is enabled',
+        { queueOptions: { batch: { enabled: true } } },
+        [`${sampleDataPlaneUrl}/v1/batch`],
+      ],
+      [
+        'each event URL if events are delivered before consent',
+        { ...buffered, preConsent: { enabled: true, events: { delivery: 'immediate' } } },
+        eventUrls,
+      ],
+      ['no URL if events are buffered until consent', buffered, []],
+      ['no URL if events are sent as beacons', { useBeacon: true }, []],
+    ])('should warm up %s', (_, loadOptions, expectedUrls) => {
+      state.capabilities.isBeaconAvailable.value = true;
+
+      initWith(loadOptions);
+
+      expect(getAsyncData.mock.calls.map(([{ url }]) => url)).toEqual(expectedUrls);
+    });
+
+    it('should use the header names of an event, before fetching the source config', () => {
+      configManagerInstance.getConfig = jest.fn(() => {
+        expect(getAsyncData).toHaveBeenCalledTimes(3);
+      });
+
+      initWith({});
+
+      expect(configManagerInstance.getConfig).toHaveBeenCalledTimes(1);
+      const { options, callback } = getAsyncData.mock.calls[0][0];
+      expect(options.method).toBe('HEAD');
+      // The HttpClient adds the other ones to every request
+      expect(Object.keys(options.headers)).toEqual(['AnonymousId', 'SentAt']);
+      expect(callback).toBeUndefined();
+    });
+
+    it('should not report or log a failed warm-up', async () => {
+      getAsyncData.mockRestore();
+      const answered: string[] = [];
+      server.use(
+        http.head(eventUrls[0]!, ({ request }) => {
+          answered.push(request.url);
+          return HttpResponse.error();
+        }),
+        http.head(`${sampleDataPlaneUrl}/v1/:type`, ({ request }) => {
+          answered.push(request.url);
+          return new HttpResponse(null, { status: 405 });
+        }),
+      );
+
+      initWith({});
+      await new Promise(resolve => {
+        activeTimers.push(setTimeout(resolve, 100));
+      });
+
+      expect(answered.sort()).toEqual([...eventUrls].sort());
+      expect(defaultErrorHandler.onError).not.toHaveBeenCalled();
+      expect(defaultLogger.error).not.toHaveBeenCalled();
+    });
+  });
 });
