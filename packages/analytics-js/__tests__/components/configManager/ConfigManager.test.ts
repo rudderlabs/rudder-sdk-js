@@ -557,14 +557,15 @@ describe('ConfigManager', () => {
       ]);
     });
 
-    it('should use the header names of an event, before fetching the source config', () => {
+    it('should use the header names of an event, after requesting the source config', () => {
       configManagerInstance.getConfig = jest.fn(() => {
-        expect(getAsyncData).toHaveBeenCalledTimes(3);
+        expect(getAsyncData).not.toHaveBeenCalled();
       });
 
       initWith({});
 
       expect(configManagerInstance.getConfig).toHaveBeenCalledTimes(1);
+      expect(getAsyncData).toHaveBeenCalledTimes(3);
       const { options, callback } = getAsyncData.mock.calls[0][0];
       expect(options.method).toBe('HEAD');
       // The HttpClient adds the other ones to every request

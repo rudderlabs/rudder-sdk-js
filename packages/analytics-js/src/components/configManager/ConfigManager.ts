@@ -118,9 +118,10 @@ class ConfigManager implements IConfigManager {
       state.nativeDestinations.loadOnlyIntegrations.value = integrations as IntegrationOpts;
     });
 
-    warmUpDataPlaneConnection(state, this.httpClient);
-
     this.getConfig();
+
+    // After the source config request, so it can't take a connection that request needs
+    warmUpDataPlaneConnection(state, this.httpClient);
   }
 
   /**
