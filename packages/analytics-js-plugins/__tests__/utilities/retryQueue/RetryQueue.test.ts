@@ -1431,6 +1431,220 @@ describe('Queue', () => {
     });
   });
 
+  describe('handing the queue over to the next page of the same browser tab', () => {
+    const handoverKey = 'test.handover';
+    const pages: RetryQueue[] = [];
+    // Its requests stay in flight, unless told otherwise
+    const createPage = (options = {}, storageType?: 'memoryStorage') => {
+      const page = new RetryQueue(
+        'test',
+        options,
+        jest.fn(),
+        defaultStoreManager,
+        storageType,
+        defaultLogger,
+      );
+      page.schedule = schedule;
+      pages.push(page);
+      return page;
+    };
+    const leave = (page: RetryQueue) => {
+      window.dispatchEvent(new Event('pagehide'));
+      page.stop();
+    };
+    const sentBy = (page: RetryQueue) =>
+      (page.processQueueCb as jest.Mock).mock.calls.map(([item]) => item);
+    const waitingIn = (page: RetryQueue) =>
+      (page.getStorageEntry('queue') as QueueItem[]).map(({ item }) => item);
+
+    beforeEach(() => {
+      window.sessionStorage.clear();
+    });
+
+    afterEach(() => {
+      pages.splice(0).forEach(page => page.stop());
+    });
+
+    it('should take over the queue at once, before the events tracked while loading', () => {
+      const firstPage = createPage({ maxItems: 1 });
+      firstPage.start();
+      firstPage.addItem('a');
+      firstPage.addItem('b');
+      leave(firstPage);
+
+      const nextPage = createPage();
+      nextPage.addItem('c');
+      jest.advanceTimersByTime(5);
+      nextPage.start();
+
+      expect(sentBy(nextPage).sort()).toEqual(['a', 'b', 'c']);
+      expect(sentBy(nextPage)[2]).toBe('c');
+      expect((nextPage.processQueueCb as jest.Mock).mock.calls[0][2].reclaimed).toBe(true);
+      expect((nextPage.processQueueCb as jest.Mock).mock.calls[2][2].reclaimed).toBe(false);
+      expect(window.sessionStorage.getItem(handoverKey)).toBeNull();
+
+      jest.advanceTimersByTime(100);
+      expect(firstPage.getStorageEntry('queue')).toBeNull();
+      expect(firstPage.getStorageEntry('ack')).toBeNull();
+    });
+
+    it('should close the unfinished batch of the previous page, and not mix it with its own', () => {
+      const options = { batch: { enabled: true, maxItems: 3, flushInterval: 60000 } };
+      const firstPage = createPage(options);
+      firstPage.start();
+      firstPage.addItem('a');
+      firstPage.addItem('b');
+      leave(firstPage);
+
+      const nextPage = createPage(options);
+      nextPage.addItem('c');
+      nextPage.start();
+
+      expect(sentBy(nextPage)).toEqual([['a', 'b']]);
+      expect(nextPage.getStorageEntry('batchQueue')).toEqual([
+        expect.objectContaining({ item: 'c' }),
+      ]);
+    });
+
+    it.each([
+      ['the page is only hidden', () => document.dispatchEvent(new Event('visibilitychange'))],
+      ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
+    ])('should not hand over the queue when %s', (_, act) => {
+      createPage().start();
+      act();
+
+      expect(window.sessionStorage.getItem(handoverKey)).toBeNull();
+    });
+
+    it('should not hand over a queue that is in memory', () => {
+      createPage({}, 'memoryStorage').start();
+      window.dispatchEvent(new Event('pagehide'));
+
+      expect(window.sessionStorage.getItem(handoverKey)).toBeNull();
+    });
+
+    it('should not hand over a queue that moved to memory because the storage was full', () => {
+      const page = createPage();
+      page.start();
+      (page.store as Store).swapQueueStoreToInMemoryEngine();
+      defaultLocalStorage.clear();
+      window.dispatchEvent(new Event('pagehide'));
+
+      expect(window.sessionStorage.getItem(handoverKey)).toBeNull();
+    });
+
+    it('should do nothing when another tab has taken over the queue', () => {
+      const firstPage = createPage();
+      firstPage.start();
+      firstPage.addItem('a');
+      leave(firstPage);
+      defaultLocalStorage.removeItem(`test.${firstPage.id}.${QueueStatuses.ACK}`);
+
+      const nextPage = createPage();
+      nextPage.start();
+
+      expect(sentBy(nextPage)).toEqual([]);
+    });
+
+    it('should make another tab that is checking on the queue stop', () => {
+      const firstPage = createPage({ maxItems: 1 });
+      firstPage.start();
+      firstPage.addItem('a');
+      leave(firstPage);
+
+      // sessionStorage is not shared between tabs
+      window.sessionStorage.clear();
+      const otherTab = createPage();
+      jest.advanceTimersByTime(otherTab.timeouts.reclaimTimeout);
+      otherTab.start();
+      jest.advanceTimersByTime(otherTab.timeouts.reclaimWait * 1.5);
+      expect(defaultLocalStorage.getItem(`test.${firstPage.id}.reclaimEnd`)).toBe(otherTab.id);
+
+      window.sessionStorage.setItem(handoverKey, firstPage.id);
+      const nextPage = createPage();
+      nextPage.start();
+      jest.advanceTimersByTime(otherTab.timeouts.reclaimWait * 2);
+
+      expect(sentBy(nextPage)).toEqual(['a']);
+      expect(sentBy(otherTab)).toEqual([]);
+    });
+
+    it('should wait as usual when sessionStorage is not available', () => {
+      const storageSpy = jest.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+        throw new DOMException('Blocked', 'SecurityError');
+      });
+
+      try {
+        const firstPage = createPage();
+        firstPage.start();
+        firstPage.addItem('a');
+        leave(firstPage);
+
+        const nextPage = createPage();
+        nextPage.start();
+        expect(sentBy(nextPage)).toEqual([]);
+
+        const { reclaimTimeout, reclaimTimer, reclaimWait } = nextPage.timeouts;
+        jest.advanceTimersByTime(reclaimTimeout + reclaimTimer + reclaimWait * 2);
+        expect(sentBy(nextPage)).toEqual(['a']);
+      } finally {
+        storageSpy.mockRestore();
+      }
+    });
+
+    describe('when the browser restores the page from memory', () => {
+      const restore = () => {
+        window.dispatchEvent(new Event('pageshow'));
+      };
+
+      it('should carry on with a new queue, and take over the one it left', () => {
+        const page = createPage({ maxItems: 1 });
+        page.start();
+        page.addItem('a');
+        page.addItem('b');
+        const { id } = page;
+        window.dispatchEvent(new Event('pagehide'));
+
+        restore();
+        page.addItem('c');
+        jest.advanceTimersByTime(1);
+
+        expect(page.id).not.toBe(id);
+        expect(sentBy(page)).toHaveLength(2);
+        expect(waitingIn(page)).toHaveLength(2);
+        expect(waitingIn(page)[1]).toBe('c');
+      });
+
+      it('should not retry a request of the queue that another page has taken over', () => {
+        const page = createPage();
+        page.start();
+        page.addItem('a');
+        const done = (page.processQueueCb as jest.Mock).mock.calls[0][1] as DoneCallback;
+        window.dispatchEvent(new Event('pagehide'));
+        window.sessionStorage.removeItem(handoverKey);
+
+        restore();
+        jest.advanceTimersByTime(1);
+        done(new Error('aborted'));
+
+        expect(waitingIn(page)).toEqual([]);
+      });
+
+      it('should not start a queue that was not running', () => {
+        const page = createPage();
+        page.addItem('a');
+        const { id } = page;
+        window.dispatchEvent(new Event('pagehide'));
+
+        restore();
+        jest.advanceTimersByTime(1);
+
+        expect(page.id).toBe(id);
+        expect(sentBy(page)).toEqual([]);
+      });
+    });
+  });
+
   it('should log an error when another running queue already uses the same name', () => {
     // Two running queues sharing a name reclaim each other's items. See SDK-5473.
     const loggerErrorSpy = jest.spyOn(defaultLogger, 'error').mockImplementation();

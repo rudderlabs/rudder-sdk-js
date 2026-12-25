@@ -4,11 +4,15 @@ Provides durable retries with a queue held in `localStorage` (with graceful fall
 
 ## How It Works
 
-Each page maintains its own list of queued and in-progress tasks, while constantly refreshing its ack time. With the default timers, every 3s each page also looks for queues that haven't updated their ack for 3s, and checks on them for 1 more second. If the ack of such a queue still doesn't change, the page removes that queue, claims all its queued tasks, and retries all its in-progress tasks.
+Each page maintains its own list of queued and in-progress tasks, while constantly refreshing its ack time.
+
+When a page goes away, it leaves the ID of its queue in `sessionStorage`. The next page in the same browser tab takes over that queue at once, and puts its tasks before its own. It sends an unfinished batch of that queue as it is. This works only if both `localStorage` and `sessionStorage` are available.
+
+Any other page takes over the queue after a while. With the default timers, every 3s each page looks for queues that haven't updated their ack for 3s, and checks on them for 1 more second. If the ack of such a queue still doesn't change, the page removes that queue, claims all its queued tasks, and retries all its in-progress tasks.
 
 When a page takes over a queue, it decides when to retry each task by its last attempt:
 
-- Never attempted: at once. With batching on, a task from an unfinished batch joins the page's own batch instead.
+- Never attempted: at once. With batching on, a task from an unfinished batch joins the page's own batch instead, unless the previous page of the same tab left it.
 - Answered by the server (e.g., 429 or 5xx): when the rest of its delay has passed. The time without an open page counts.
 - No answer (e.g., a network error, a timeout, or a page that went away before the answer): at once. If the task was not due yet and this attempt gets no answer either, it doesn't count towards `maxAttempts`: the task keeps its attempt number and its planned retry time.
 
