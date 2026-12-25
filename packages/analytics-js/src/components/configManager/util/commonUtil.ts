@@ -30,6 +30,7 @@ import { state } from '../../../state';
 import {
   INVALID_CONFIG_URL_WARNING,
   STORAGE_DATA_MIGRATION_OVERRIDE_WARNING,
+  SEQUENTIAL_DELIVERY_WITH_BEACON_WARNING,
   UNSUPPORTED_BEACON_API_WARNING,
   UNSUPPORTED_PRE_CONSENT_EVENTS_DELIVERY_TYPE,
   UNSUPPORTED_PRE_CONSENT_STORAGE_STRATEGY,
@@ -420,6 +421,10 @@ const updateDataPlaneEventsStateFromLoadOptions = (logger: ILogger) => {
     if (state.loadOptions.value.useBeacon) {
       if (state.capabilities.isBeaconAvailable.value) {
         eventsQueuePluginName = 'BeaconQueue';
+
+        if (state.loadOptions.value.queueOptions?.sequentialDelivery === true) {
+          logger.warn(SEQUENTIAL_DELIVERY_WITH_BEACON_WARNING(CONFIG_MANAGER));
+        }
       } else {
         eventsQueuePluginName = defaultEventsQueuePluginName;
 

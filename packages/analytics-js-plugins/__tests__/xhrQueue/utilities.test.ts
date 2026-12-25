@@ -34,6 +34,14 @@ describe('xhrQueue Plugin Utilities', () => {
       });
     });
 
+    it('should allow 1,000 waiting events by default with sequential delivery', () => {
+      expect(getNormalizedQueueOptions({ sequentialDelivery: true }).maxItems).toBe(1000);
+      expect(getNormalizedQueueOptions({ sequentialDelivery: false }).maxItems).toBe(100);
+      expect(getNormalizedQueueOptions({ sequentialDelivery: true, maxItems: 50 }).maxItems).toBe(
+        50,
+      );
+    });
+
     it('should return default queue options if input queue options is null', () => {
       // @ts-expect-error Testing for null
       const queueOptions = getNormalizedQueueOptions(null);
