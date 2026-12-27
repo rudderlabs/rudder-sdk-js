@@ -28,7 +28,7 @@ class CookieStorage implements IStorage {
       this.options = getDefaultCookieOptions();
     }
 
-    this.options = mergeDeepRight(this.options, options ?? {});
+    this.options = mergeDeepRight<ICookieStorageOptions>(this.options, options ?? {});
     if (this.options.sameDomainCookiesOnly) {
       delete this.options.domain;
     }
