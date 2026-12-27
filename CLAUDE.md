@@ -35,6 +35,7 @@ This file provides guidance to AI development assistants when working with code 
 - `npm run lint:fix` - Fix linting issues
 - `npm run format` - Format the repository with `bun fmt`
 - `npm run format:check` - Check formatting without writing
+- `npm run check:types` - Type-check all packages with `bun check` (build them first)
 - `npm run check:size` - Check bundle sizes
 - `npm run check:circular` - Check for circular dependencies
 - `npm run check:duplicates` - Check for duplicate code

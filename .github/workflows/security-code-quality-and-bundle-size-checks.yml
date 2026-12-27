@@ -137,6 +137,10 @@ jobs:
           npm run build:ci
           npm run build:modern:ci
 
+      - name: Execute type checks
+        run: |
+          npm run check:types
+
       - name: Execute package linting checks
         run: |
           npm run check:pub:ci
