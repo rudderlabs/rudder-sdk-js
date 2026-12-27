@@ -37,7 +37,7 @@
       },
       "configurations": {
         "ci": {
-          "command": "mkdir -p packages/analytics-js-plugins/reports && bun lint --no-script 'packages/analytics-js-plugins/src/**/*.{ts,js}' --format json --output-file packages/analytics-js-plugins/reports/eslint.json || test $? -eq 1"
+          "command": "bun lint --no-script 'packages/analytics-js-plugins/src/**/*.{ts,js}' --format json --output-file packages/analytics-js-plugins/reports/eslint.json || test $? -eq 1"
         }
       }
     },

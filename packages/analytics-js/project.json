@@ -40,7 +40,7 @@
       },
       "configurations": {
         "ci": {
-          "command": "mkdir -p packages/analytics-js/reports && bun lint --no-script 'packages/analytics-js/src/**/*.{ts,js}' --format json --output-file packages/analytics-js/reports/eslint.json || test $? -eq 1"
+          "command": "bun lint --no-script 'packages/analytics-js/src/**/*.{ts,js}' --format json --output-file packages/analytics-js/reports/eslint.json || test $? -eq 1"
         }
       }
     },

@@ -34,7 +34,7 @@
       },
       "configurations": {
         "ci": {
-          "command": "mkdir -p packages/sanity-suite/reports && bun lint --no-script 'packages/sanity-suite/src/**/*.{ts,js}' --format json --output-file packages/sanity-suite/reports/eslint.json || test $? -eq 1"
+          "command": "bun lint --no-script 'packages/sanity-suite/src/**/*.{ts,js}' --format json --output-file packages/sanity-suite/reports/eslint.json || test $? -eq 1"
         }
       }
     },

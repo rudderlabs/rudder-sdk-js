@@ -34,7 +34,7 @@
       },
       "configurations": {
         "ci": {
-          "command": "mkdir -p packages/loading-scripts/reports && bun lint --no-script 'packages/loading-scripts/src/**/*.{ts,js}' --format json --output-file packages/loading-scripts/reports/eslint.json || test $? -eq 1"
+          "command": "bun lint --no-script 'packages/loading-scripts/src/**/*.{ts,js}' --format json --output-file packages/loading-scripts/reports/eslint.json || test $? -eq 1"
         }
       }
     },
