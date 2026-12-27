@@ -97,7 +97,7 @@ npm run setup
 npm run clean && npm cache clean --force && npm run setup
 ```
 
-If you use `npm ci` directly, run `npm run prepare` before using Nx. The repository disables install scripts, and Nx 23 needs the local patch to match projects with minimatch 11. Both `npm run setup` and `npm run setup:deps` apply the patches.
+If you use `npm ci` directly, run `npm run prepare` before using Nx. The repository disables install scripts, and Nx 23 needs the local patch to match projects with minimatch 11. Both `npm run setup` and `npm run setup:deps` apply the patches and install the Bun binary.
 
 ### 2. Understanding the code structure
 
@@ -112,7 +112,7 @@ The repository is a monorepo, with different packages under the `packages` direc
 
 * Rollup: Bundles JavaScript code
 * Babel: Transpiles code
-* ESLint: Catches lint issues
+* Bun: Lints (`bun lint`) and formats (`bun fmt`) code. `npm run setup` installs the pinned version
 * Jest: Unit test framework
 * NX: Manages the monorepo and CI/CD
 * Size Limit: Checks the sizes of final bundles

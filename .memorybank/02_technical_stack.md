@@ -16,8 +16,8 @@
 
 ### **Code Quality**
 
-- **ESLint** - Code linting with custom rules
-- **Prettier** - Code formatting
+- **`bun lint`** - Code linting with custom rules (`bunfig.toml`)
+- **`bun fmt`** - Code formatting (`.prettierrc`)
 - **Husky** - Git hooks for pre-commit checks
 - **Lint-staged** - Run linters on staged files
 

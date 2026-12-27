@@ -30,9 +30,11 @@ This file provides guidance to AI development assistants when working with code 
 
 ### Linting and Quality
 
-- `npm run check:lint` - Run ESLint checks
-- `npm run check:lint:ci` - Run ESLint for affected files in CI
+- `npm run check:lint` - Run `bun lint` on all packages
+- `npm run check:lint:ci` - Run `bun lint` on affected packages in CI
 - `npm run lint:fix` - Fix linting issues
+- `npm run format` - Format the repository with `bun fmt`
+- `npm run format:check` - Check formatting without writing
 - `npm run check:size` - Check bundle sizes
 - `npm run check:circular` - Check for circular dependencies
 - `npm run check:duplicates` - Check for duplicate code
@@ -143,5 +145,5 @@ Follow conventional commits with **mandatory scopes**:
 - **State Management** - Uses `@preact/signals-core` for reactive state
 - **TypeScript** - Strongly typed with shared types in `analytics-js-common`
 - **Testing** - Jest with MSW for HTTP mocking
-- **Linting** - ESLint with custom configuration
+- **Linting** - `bun lint`, configured in `bunfig.toml`
 - **Error Handling** - Centralized error reporting and logging

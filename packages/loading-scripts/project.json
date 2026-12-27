@@ -30,11 +30,11 @@
       "executor": "nx:run-commands",
       "outputs": ["{projectRoot}/reports/eslint.json"],
       "options": {
-        "command": "eslint 'packages/loading-scripts/src/**/*.{ts,js}' 'packages/loading-scripts/{package,project}.json'"
+        "command": "bun lint --no-script 'packages/loading-scripts/src/**/*.{ts,js}'"
       },
       "configurations": {
         "ci": {
-          "command": "eslint 'packages/loading-scripts/src/**/*.{ts,js}' 'packages/loading-scripts/{package,project}.json' --format json --output-file packages/loading-scripts/reports/eslint.json || test $? -eq 1"
+          "command": "mkdir -p packages/loading-scripts/reports && bun lint --no-script 'packages/loading-scripts/src/**/*.{ts,js}' --format json --output-file packages/loading-scripts/reports/eslint.json || test $? -eq 1"
         }
       }
     },
