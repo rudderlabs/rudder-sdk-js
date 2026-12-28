@@ -30,11 +30,11 @@
       "executor": "nx:run-commands",
       "outputs": ["{projectRoot}/reports/eslint.json"],
       "options": {
-        "command": "eslint 'packages/analytics-js-legacy-utilities/src/**/*.{ts,js}' 'packages/analytics-js-legacy-utilities/{package,project}.json'"
+        "command": "bun lint --no-script 'packages/analytics-js-legacy-utilities/src/**/*.{ts,js}'"
       },
       "configurations": {
         "ci": {
-          "command": "eslint 'packages/analytics-js-legacy-utilities/src/**/*.{ts,js}' 'packages/analytics-js-legacy-utilities/{package,project}.json' --format json --output-file packages/analytics-js-legacy-utilities/reports/eslint.json || test $? -eq 1"
+          "command": "bun lint --no-script 'packages/analytics-js-legacy-utilities/src/**/*.{ts,js}' --format json --output-file packages/analytics-js-legacy-utilities/reports/eslint.json || test $? -eq 1"
         }
       }
     },

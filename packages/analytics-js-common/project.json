@@ -33,11 +33,11 @@
       "executor": "nx:run-commands",
       "outputs": ["{projectRoot}/reports/eslint.json"],
       "options": {
-        "command": "eslint 'packages/analytics-js-common/src/**/*.{ts,js}' 'packages/analytics-js-common/{package,project}.json'"
+        "command": "bun lint --no-script 'packages/analytics-js-common/src/**/*.{ts,js}'"
       },
       "configurations": {
         "ci": {
-          "command": "eslint 'packages/analytics-js-common/src/**/*.{ts,js}' 'packages/analytics-js-common/{package,project}.json' --format json --output-file packages/analytics-js-common/reports/eslint.json || test $? -eq 1"
+          "command": "bun lint --no-script 'packages/analytics-js-common/src/**/*.{ts,js}' --format json --output-file packages/analytics-js-common/reports/eslint.json || test $? -eq 1"
         }
       }
     },

@@ -40,11 +40,11 @@
       "executor": "nx:run-commands",
       "outputs": ["{projectRoot}/reports/eslint.json"],
       "options": {
-        "command": "eslint 'packages/analytics-v1.1/src/**/*.{ts,js}' 'packages/analytics-v1.1/{package,project}.json'"
+        "command": "bun lint --no-script 'packages/analytics-v1.1/src/**/*.{ts,js}'"
       },
       "configurations": {
         "ci": {
-          "command": "eslint 'packages/analytics-v1.1/src/**/*.{ts,js}' 'packages/analytics-v1.1/{package,project}.json' --format json --output-file packages/analytics-v1.1/reports/eslint.json || test $? -eq 1"
+          "command": "bun lint --no-script 'packages/analytics-v1.1/src/**/*.{ts,js}' --format json --output-file packages/analytics-v1.1/reports/eslint.json || test $? -eq 1"
         }
       }
     },

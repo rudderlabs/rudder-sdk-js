@@ -48,8 +48,8 @@ Use conventional commits format.
 
 ### **Pre-commit Hooks**
 
-- **Linting** - ESLint checks
-- **Formatting** - Prettier formatting
+- **Linting** - `bun lint` checks
+- **Formatting** - `bun fmt` formatting
 - **Type Checking** - TypeScript compilation
 - **Testing** - Affected package tests
 

@@ -1,0 +1,33 @@
+[lint]
+plugins = ["eslint-plugin-compat", "eslint-plugin-sonarjs", { name = "@nx", specifier = "@nx/eslint-plugin" }]
+ignorePatterns = ["**/*.d.ts", "**/nativeSdkLoader.js", "**/*.config.js"]
+reportUnusedDisableDirectives = "off"
+
+[lint.rules]
+"eslint/*" = "off"
+"@typescript-eslint/*" = "off"
+"react/*" = "off"
+"import/*" = "off"
+"compat/compat" = "error"
+"@typescript-eslint/no-unused-vars" = ["error", { ignoreRestSiblings = true, varsIgnorePattern = "^CatchErr", argsIgnorePattern = "^_", caughtErrorsIgnorePattern = "^_", caughtErrors = "none" }]
+"@typescript-eslint/no-useless-constructor" = "error"
+"@typescript-eslint/consistent-type-imports" = ["error", { fixStyle = "inline-type-imports" }]
+"@typescript-eslint/no-import-type-side-effects" = "error"
+"unicorn/filename-case" = ["error", { cases = { camelCase = true, pascalCase = true, kebabCase = true } }]
+"unicorn/no-instanceof-array" = "error"
+"unicorn/no-static-only-class" = "error"
+"unicorn/prefer-array-some" = "error"
+"unicorn/explicit-length-check" = "error"
+"unicorn/prefer-array-find" = "error"
+"unicorn/no-lonely-if" = "error"
+"unicorn/prefer-array-flat-map" = "error"
+"unicorn/no-useless-spread" = "error"
+"unicorn/no-useless-length-check" = "error"
+"unicorn/prefer-export-from" = ["error", { checkUsedVariables = false }]
+"sonarjs/cognitive-complexity" = ["error", 40]
+"sonarjs/todo-tag" = "warn"
+"@nx/enforce-module-boundaries" = ["error", { banTransitiveDependencies = true, depConstraints = [{ sourceTag = "type:lib", onlyDependOnLibsWithTags = ["type:lib"] }, { sourceTag = "type:sdk", onlyDependOnLibsWithTags = ["type:lib"] }, { sourceTag = "type:app", onlyDependOnLibsWithTags = ["type:sdk"] }, { sourceTag = "scope:shared", onlyDependOnLibsWithTags = ["scope:shared"] }] }]
+
+[lint.settings]
+lintAllEsApis = true
+polyfills = ["URL","URLSearchParams","Promise","Number.isNaN","Number.isInteger","Array.from","Array.prototype.find","Array.prototype.includes","String.prototype.endsWith","String.prototype.startsWith","String.prototype.includes","String.fromCodePoint","Object.entries","Object.values","Object.assign","Object.fromEntries","Object.hasOwn","TextEncoder","TextDecoder","CustomEvent","requestAnimationFrame","cancelAnimationFrame","navigator.sendBeacon","Uint8Array","Set","atob"]

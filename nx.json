@@ -56,7 +56,7 @@
       "cache": true
     },
     "check:lint*": {
-      "inputs": ["default", "{workspaceRoot}/eslint.config.mjs"],
+      "inputs": ["default", "{workspaceRoot}/bunfig.toml"],
       "cache": true
     }
   },

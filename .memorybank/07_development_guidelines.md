@@ -66,8 +66,8 @@ Write code that is simple, maintainable, and focused. Every line should serve a 
 ## 🛠️ Development Tools & Standards
 
 ### **Code Quality Tools**
-- Use Prettier for code formatting
-- Use ESLint for code linting
+- Use `npm run format` (`bun fmt`) for code formatting
+- Use `npm run check:lint` (`bun lint`) for code linting
 - Follow Conventional Commits for commit messages
 
 ### **Best Practices**
