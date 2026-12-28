@@ -584,6 +584,15 @@ describe('Scenario to test multiple conversion labels mapped to the same event',
     });
   });
 
+  test('track call with its own send_to property sends a single conversion', () => {
+    const { message } = trackCallPayload;
+    googleAds.track({
+      message: { ...message, properties: { ...message.properties, send_to: 'AW-1/custom' } },
+    });
+
+    expect(window.gtag.mock.calls.map(([, , params]) => params.send_to)).toEqual(['AW-1/custom']);
+  });
+
   test('page call sends one conversion per label', () => {
     googleAds.page({ message: { name: orderCompleted } });
 
