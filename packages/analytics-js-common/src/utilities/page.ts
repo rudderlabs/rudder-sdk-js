@@ -3,7 +3,7 @@ import { isIE11 } from './detect';
 /**
  * Registers events to detect page leave scenarios
  * @param callback Callback function
- * @param avoidBfCacheOptimization When `true`, forcefully subscribes to beforeunload event, compromising on the bfcache optimization
+ * @param avoidBfCacheOptimization When `true`, subscribes to the beforeunload event instead of pagehide, compromising on the bfcache optimization
  */
 const onPageLeave = (
   callback: (isAccessible: boolean) => void,
@@ -33,17 +33,16 @@ const onPageLeave = (
 
   // Catches the unloading of the page (e.g., closing the tab or navigating away).
   // Includes user actions like clicking a link, entering a new URL,
-  // refreshing the page, or closing the browser tab
-  // Note that 'pagehide' is not supported in IE.
-  // Registering this event conditionally for IE11 also because
-  // it affects bfcache optimization on modern browsers otherwise.
-  // However, if optimization is disabled, force subscribe the event
-  if (avoidBfCacheOptimization || isIE11()) {
-    (globalThis as typeof window).addEventListener('beforeunload', () => {
+  // refreshing the page, or closing the browser tab.
+  // Note that 'pagehide' is not supported in IE11, and 'beforeunload' affects bfcache optimization.
+  // Register only one of them, as the callback would run twice otherwise.
+  (globalThis as typeof window).addEventListener(
+    avoidBfCacheOptimization || isIE11() ? 'beforeunload' : 'pagehide',
+    () => {
       isAccessible = false;
       handleOnLeave();
-    });
-  }
+    },
+  );
 
   // This is important for iOS Safari browser as it does not
   // fire the regular pagehide and visibilitychange events
@@ -55,12 +54,6 @@ const onPageLeave = (
 
   (globalThis as typeof window).addEventListener('focus', () => {
     pageLeft = false;
-  });
-
-  // Catches the page being hidden, including scenarios like closing the tab.
-  document.addEventListener('pagehide', () => {
-    isAccessible = document.visibilityState === 'hidden';
-    handleOnLeave();
   });
 
   // Catches visibility changes, such as switching tabs or minimizing the browser.
