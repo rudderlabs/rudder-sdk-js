@@ -18,7 +18,7 @@ import {
 } from './utils';
 import { loadNativeSdk } from './nativeSdkLoader';
 
-import { prepareParamsAndEventName } from '../GA4/utils';
+import { prepareParamsAndEventName, removeInvalidParams } from '../GA4/utils';
 import { getValueOrDefault, isValidURL, removeTrailingSlashes } from '../../utils/utils';
 
 const logger = new Logger(DISPLAY_NAME);
@@ -161,7 +161,13 @@ class GoogleAds {
         if (this.v2) {
           const updatedEventName = eventName.trim().replace(/\s+/g, '_');
           const ecomPayload = prepareParamsAndEventName(rudderElement.message, updatedEventName);
-          properties = { ...properties, ...ecomPayload?.params };
+          // a missing required ecommerce param drops all params, but send_to must still override
+          const params =
+            ecomPayload?.params ??
+            removeUndefinedAndNullValues(
+              removeInvalidParams({ send_to: rudderElement.message?.properties?.send_to }),
+            );
+          properties = { ...properties, ...params };
         }
         properties = removeUndefinedAndNullValues(properties);
         properties = newCustomerAcquisitionReporting(properties);

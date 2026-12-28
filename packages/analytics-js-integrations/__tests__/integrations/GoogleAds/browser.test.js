@@ -597,6 +597,24 @@ describe('Scenario to test multiple conversion labels mapped to the same event',
     expect(window.gtag.mock.calls.map(([, , params]) => params.send_to)).toEqual(expected);
   });
 
+  test.each([
+    ['overrides the labels', 'AW-1/custom', ['AW-1/custom']],
+    ['is an array', ['AW-1/a', 'AW-1/b'], expectedSendTo],
+    ['is blank', ' ', expectedSendTo],
+    ['is not set', undefined, expectedSendTo],
+  ])(
+    'track call without the required order_id when the send_to property %s',
+    (_, sendTo, expected) => {
+      const { message } = trackCallPayload;
+      const { order_id, ...properties } = message.properties;
+      googleAds.track({
+        message: { ...message, properties: { ...properties, send_to: sendTo } },
+      });
+
+      expect(window.gtag.mock.calls.map(([, , params]) => params.send_to)).toEqual(expected);
+    },
+  );
+
   test('page call sends one conversion per label', () => {
     googleAds.page({ message: { name: orderCompleted } });
 
