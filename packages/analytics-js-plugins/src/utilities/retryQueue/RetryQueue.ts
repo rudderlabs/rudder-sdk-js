@@ -286,11 +286,11 @@ class RetryQueue implements IQueue<QueueItemData> {
   }
 
   /**
-   * Returns whether this queue is in localStorage, and not in memory because the storage was full
+   * Returns whether this queue is in localStorage, and not elsewhere because the storage was full
    */
   private isInLocalStorage(): boolean {
     const ackKey = this.store.createValidKey(QueueStatuses.ACK) as string;
-    return !isNullOrUndefined(this.store.getOriginalEngine().getItem(ackKey));
+    return !isNullOrUndefined((globalThis as typeof window).localStorage.getItem(ackKey));
   }
 
   /**
@@ -315,7 +315,7 @@ class RetryQueue implements IQueue<QueueItemData> {
       !isNullOrUndefined(store.get(QueueStatuses.QUEUE)) &&
       // Another tab is about to take it, or an older SDK version just did
       isNullOrUndefined(store.get(QueueStatuses.RECLAIM_END)) &&
-      // In memory, the events would be lost with this page
+      // Elsewhere, later pages would not find the events
       this.isInLocalStorage()
     ) {
       this.reclaim(store, true);

@@ -1435,7 +1435,7 @@ describe('Queue', () => {
     const handoverKey = 'test.handover';
     const pages: RetryQueue[] = [];
     // Its requests stay in flight, unless told otherwise
-    const createPage = (options = {}, storageType?: 'memoryStorage') => {
+    const createPage = (options = {}, storageType?: 'memoryStorage' | 'sessionStorage') => {
       const page = new RetryQueue(
         'test',
         options,
@@ -1727,6 +1727,18 @@ describe('Queue', () => {
       } finally {
         storageSpy.mockRestore();
       }
+    });
+
+    it('should leave the queue in localStorage when its own queue is in sessionStorage', () => {
+      const firstPage = createPage({ maxItems: 1 });
+      firstPage.start();
+      firstPage.addItem('a');
+      leave(firstPage);
+
+      const nextPage = createPage({}, 'sessionStorage');
+      nextPage.start();
+      expect(sentBy(nextPage)).toEqual([]);
+      expect(defaultLocalStorage.getItem(`test.${firstPage.id}.inProgress`)).not.toBeNull();
     });
 
     it('should wait as usual when sessionStorage is not available', () => {
