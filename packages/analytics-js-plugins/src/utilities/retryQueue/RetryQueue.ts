@@ -545,7 +545,7 @@ class RetryQueue implements IQueue<QueueItemData> {
       const oldest = queue[0] as QueueItem;
       const size = getSize(oldest);
       if (size > excess) {
-        (oldest.item as QueueItemData[]).splice(0, excess);
+        oldest.item = (oldest.item as QueueItemData[]).slice(excess);
       } else {
         queue.shift();
       }
@@ -1124,9 +1124,10 @@ class RetryQueue implements IQueue<QueueItemData> {
     const queue = goesFirst ? [...claimed, ...our.queue] : [...our.queue, ...claimed];
     if (this.sequentialDelivery) {
       this.saveInOrder(queue);
-    } else {
-      this.setStorageEntry(QueueStatuses.QUEUE, queue.sort(sortByTime));
+      return;
     }
+
+    this.setStorageEntry(QueueStatuses.QUEUE, queue.sort(sortByTime));
 
     // process the new items we claimed
     this.processHead();
