@@ -243,13 +243,11 @@ class RetryQueue implements IQueue<QueueItemData> {
 
     win.addEventListener('pagehide', () => {
       try {
-        const { store } = this;
-        const ackKey = store.createValidKey(QueueStatuses.ACK) as string;
         // Nothing to hand over if the queue is not running, or is in memory because the storage was full
-        handedOver =
-          this.scheduleTimeoutActive &&
-          !isNullOrUndefined(store.getOriginalEngine().getItem(ackKey));
+        handedOver = this.scheduleTimeoutActive && this.isInLocalStorage();
         if (handedOver) {
+          // A tab that checked on this queue before must not hold up the next page
+          this.store.remove(QueueStatuses.RECLAIM_END);
           win.sessionStorage.setItem(this.handoverKey, this.id);
         }
       } catch {
@@ -284,6 +282,14 @@ class RetryQueue implements IQueue<QueueItemData> {
   }
 
   /**
+   * Returns whether this queue is in localStorage, and not in memory because the storage was full
+   */
+  private isInLocalStorage(): boolean {
+    const ackKey = this.store.createValidKey(QueueStatuses.ACK) as string;
+    return !isNullOrUndefined(this.store.getOriginalEngine().getItem(ackKey));
+  }
+
+  /**
    * Takes over the queue of the previous page of the same browser tab at once
    */
   private takeHandedOverQueue() {
@@ -297,8 +303,16 @@ class RetryQueue implements IQueue<QueueItemData> {
     }
 
     const store = id && this.getOtherStore(id);
-    // Without an ack, another tab has taken the queue
-    if (store && !isNullOrUndefined(store.get(QueueStatuses.ACK))) {
+    if (
+      store &&
+      // Without these, another tab has taken the queue. Older SDK versions clear `queue` before `ack`
+      !isNullOrUndefined(store.get(QueueStatuses.ACK)) &&
+      !isNullOrUndefined(store.get(QueueStatuses.QUEUE)) &&
+      // Another tab is about to take it, or an older SDK version just did
+      isNullOrUndefined(store.get(QueueStatuses.RECLAIM_END)) &&
+      // In memory, the events would be lost with this page
+      this.isInLocalStorage()
+    ) {
       this.reclaim(store, true);
     }
   }

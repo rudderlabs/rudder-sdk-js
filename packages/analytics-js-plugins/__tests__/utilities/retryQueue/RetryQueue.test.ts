@@ -1625,7 +1625,10 @@ describe('Queue', () => {
       }
     });
 
-    it('should make another tab that is checking on the queue stop', () => {
+    it.each([
+      ['take over the queue in the first check of another tab', 'reclaimStart', 0.5, true],
+      ['leave the queue to another tab in its last check', 'reclaimEnd', 1.5, false],
+    ])('should %s', (_, mark, waits, isTaken) => {
       const firstPage = createPage({ maxItems: 1 });
       firstPage.start();
       firstPage.addItem('a');
@@ -1636,16 +1639,62 @@ describe('Queue', () => {
       const otherTab = createPage();
       jest.advanceTimersByTime(otherTab.timeouts.reclaimTimeout);
       otherTab.start();
-      jest.advanceTimersByTime(otherTab.timeouts.reclaimWait * 1.5);
-      expect(defaultLocalStorage.getItem(`test.${firstPage.id}.reclaimEnd`)).toBe(otherTab.id);
+      jest.advanceTimersByTime(otherTab.timeouts.reclaimWait * waits);
+      expect(defaultLocalStorage.getItem(`test.${firstPage.id}.${mark}`)).toBe(otherTab.id);
 
       window.sessionStorage.setItem(handoverKey, firstPage.id);
       const nextPage = createPage();
       nextPage.start();
       jest.advanceTimersByTime(otherTab.timeouts.reclaimWait * 2);
 
+      expect(sentBy(nextPage)).toEqual(isTaken ? ['a'] : []);
+      expect(sentBy(otherTab)).toEqual(isTaken ? [] : ['a']);
+    });
+
+    it('should not be held up by a tab that checked on the queue before the page was left', () => {
+      const firstPage = createPage({ maxItems: 1 });
+      firstPage.start();
+      firstPage.addItem('a');
+      firstPage.setStorageEntry('reclaimEnd', 'other-tab');
+      leave(firstPage);
+
+      const nextPage = createPage();
+      nextPage.start();
       expect(sentBy(nextPage)).toEqual(['a']);
-      expect(sentBy(otherTab)).toEqual([]);
+    });
+
+    it('should not take over a queue that an older SDK version is still clearing', () => {
+      const firstPage = createPage({ maxItems: 1 });
+      firstPage.start();
+      firstPage.addItem('a');
+      leave(firstPage);
+      ['inProgress', 'queue'].forEach(entry =>
+        defaultLocalStorage.removeItem(`test.${firstPage.id}.${entry}`),
+      );
+      defaultLocalStorage.setItem(`test.${firstPage.id}.batchQueue`, [{ item: 'b', id: 'b' }]);
+
+      const nextPage = createPage();
+      nextPage.start();
+      expect(sentBy(nextPage)).toEqual([]);
+    });
+
+    it('should wait as usual when its own queue is in memory because the storage is full', () => {
+      const firstPage = createPage({ maxItems: 1 });
+      firstPage.start();
+      firstPage.addItem('a');
+      leave(firstPage);
+
+      const storageSpy = jest.spyOn(defaultLocalStorage, 'setItem').mockImplementation(() => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      });
+      try {
+        const nextPage = createPage();
+        nextPage.start();
+        expect(sentBy(nextPage)).toEqual([]);
+        expect(defaultLocalStorage.getItem(`test.${firstPage.id}.inProgress`)).not.toBeNull();
+      } finally {
+        storageSpy.mockRestore();
+      }
     });
 
     it('should wait as usual when sessionStorage is not available', () => {
