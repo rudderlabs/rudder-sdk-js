@@ -32,6 +32,7 @@ import {
   DEFAULT_RECLAIM_TIMER_MS,
   DEFAULT_RECLAIM_TIMEOUT_MS,
   DEFAULT_RECLAIM_WAIT_MS,
+  RESTORE_WAIT_MS,
   DEFAULT_BATCH_FLUSH_INTERVAL_MS,
   MIN_TIMER_SCALE_FACTOR,
   MAX_TIMER_SCALE_FACTOR,
@@ -268,8 +269,10 @@ class RetryQueue implements IQueue<QueueItemData> {
         this.stop();
         this.id = generateUUID();
         this.setUpStore(LOCAL_STORAGE);
-        // At this point, Chromium still shows the storage as it was when the page was left
-        win.setTimeout(() => this.start(), 0);
+        // Other pages find the events that are tracked before the start only with this
+        this.setStorageEntry(QueueStatuses.ACK, this.schedule.now());
+        // Chromium shows what the page in between has saved some milliseconds later, and its events go first
+        win.setTimeout(() => this.start(), RESTORE_WAIT_MS);
       }
     };
     win.addEventListener('pageshow', startAnew);

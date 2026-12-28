@@ -1780,12 +1780,52 @@ describe('Queue', () => {
 
         restore();
         page.addItem('c');
-        jest.advanceTimersByTime(1);
+        jest.advanceTimersByTime(100);
 
         expect(page.id).not.toBe(id);
         expect(sentBy(page)).toHaveLength(2);
         expect(waitingIn(page)).toHaveLength(2);
         expect(waitingIn(page)[1]).toBe('c');
+      });
+
+      it('should send the events of the page in between first, even if they show up late', () => {
+        const page = createPage({ maxItems: 1 });
+        page.start();
+        unloadPage();
+        window.sessionStorage.removeItem(handoverKey);
+        const pageInBetween = createPage();
+        pageInBetween.start();
+        pageInBetween.addItem('b');
+        leave(pageInBetween);
+        const id = window.sessionStorage.getItem(handoverKey) as string;
+        window.sessionStorage.removeItem(handoverKey);
+
+        restore();
+        page.addItem('a');
+        jest.advanceTimersByTime(50);
+        window.sessionStorage.setItem(handoverKey, id);
+        jest.advanceTimersByTime(50);
+
+        expect(sentBy(page)).toEqual(['b']);
+        expect(waitingIn(page)).toEqual(['a']);
+      });
+
+      it('should keep the events for other pages when it goes away again at once', () => {
+        const page = createPage();
+        page.start();
+        unloadPage();
+        window.sessionStorage.removeItem(handoverKey);
+
+        restore();
+        page.addItem('a');
+        expect(sentBy(page)).toEqual([]);
+        leave(page);
+        jest.clearAllTimers();
+
+        const otherPage = createPage();
+        otherPage.start();
+        jest.advanceTimersByTime(15000);
+        expect(sentBy(otherPage)).toEqual(['a']);
       });
 
       it('should not retry a request of the queue that another page has taken over', () => {
@@ -1797,7 +1837,7 @@ describe('Queue', () => {
         window.sessionStorage.removeItem(handoverKey);
 
         restore();
-        jest.advanceTimersByTime(1);
+        jest.advanceTimersByTime(100);
         done(new Error('aborted'));
 
         expect(waitingIn(page)).toEqual([]);
@@ -1810,7 +1850,7 @@ describe('Queue', () => {
         unloadPage();
 
         restore();
-        jest.advanceTimersByTime(1);
+        jest.advanceTimersByTime(100);
 
         expect(page.id).toBe(id);
         expect(sentBy(page)).toEqual([]);
