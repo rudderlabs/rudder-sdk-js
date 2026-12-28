@@ -113,6 +113,26 @@ describe('onPageLeave', () => {
       expect(evCallback).toHaveBeenCalledWith(false);
     });
 
+    it('should fire callback again on visibilitychange after pagehide', () => {
+      const evCallback = jest.fn();
+      onPageLeave(evCallback);
+
+      dispatchWindowEvent('pagehide');
+      setVisibilityState('hidden');
+      dispatchDocumentEvent('visibilitychange');
+      expect(evCallback.mock.calls).toEqual([[false], [true]]);
+    });
+
+    it('should fire callback again on pagehide after visibilitychange', () => {
+      const evCallback = jest.fn();
+      onPageLeave(evCallback);
+
+      setVisibilityState('hidden');
+      dispatchDocumentEvent('visibilitychange');
+      dispatchWindowEvent('pagehide');
+      expect(evCallback.mock.calls).toEqual([[true], [false]]);
+    });
+
     it('should not fire callback twice on duplicate beforeunload events for IE11', () => {
       (globalThis.navigator as any).userAgent =
         'Mozilla/5.0 (Windows NT 10.0; Trident/7.0; rv:11.0) like Gecko';
@@ -365,18 +385,18 @@ describe('onPageLeave', () => {
       const evCallback = jest.fn();
       onPageLeave(evCallback);
 
-      dispatchWindowEvent('pagehide');
+      dispatchWindowEvent('blur');
       expect(evCallback).toHaveBeenCalledTimes(1);
 
       // pageLeft should still be true, preventing duplicate calls
-      dispatchWindowEvent('pagehide');
+      dispatchWindowEvent('blur');
       expect(evCallback).toHaveBeenCalledTimes(1);
 
       // After timer runs, pageLeft should reset
       jest.runAllTimers();
 
       // Now callback should fire again
-      dispatchWindowEvent('pagehide');
+      dispatchWindowEvent('blur');
       expect(evCallback).toHaveBeenCalledTimes(2);
     });
 
@@ -401,7 +421,6 @@ describe('onPageLeave', () => {
       onPageLeave(evCallback);
 
       dispatchWindowEvent('blur');
-      dispatchWindowEvent('pagehide');
       setVisibilityState('hidden');
       dispatchDocumentEvent('visibilitychange');
 

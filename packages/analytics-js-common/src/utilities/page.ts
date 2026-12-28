@@ -36,13 +36,16 @@ const onPageLeave = (
   // refreshing the page, or closing the browser tab.
   // Note that 'pagehide' is not supported in IE11, and 'beforeunload' affects bfcache optimization.
   // Register only one of them, as the callback would run twice otherwise.
-  (globalThis as typeof window).addEventListener(
-    avoidBfCacheOptimization || isIE11() ? 'beforeunload' : 'pagehide',
-    () => {
+  if (avoidBfCacheOptimization || isIE11()) {
+    (globalThis as typeof window).addEventListener('beforeunload', () => {
       isAccessible = false;
       handleOnLeave();
-    },
-  );
+    });
+  } else {
+    // It's not limited to one call per tick, as the site can track events between
+    // 'pagehide' and 'visibilitychange'. Browsers fire them in either order.
+    (globalThis as typeof window).addEventListener('pagehide', () => callback(false));
+  }
 
   // This is important for iOS Safari browser as it does not
   // fire the regular pagehide and visibilitychange events
