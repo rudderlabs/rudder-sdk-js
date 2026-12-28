@@ -584,13 +584,17 @@ describe('Scenario to test multiple conversion labels mapped to the same event',
     });
   });
 
-  test('track call with its own send_to property sends a single conversion', () => {
+  test.each([
+    ['overrides the labels', 'AW-1/custom', ['AW-1/custom']],
+    ['is an array dropped from the payload', ['AW-1/a', 'AW-1/b'], expectedSendTo],
+    ['is blank', ' ', expectedSendTo],
+  ])('track call when the send_to property %s', (_, sendTo, expected) => {
     const { message } = trackCallPayload;
     googleAds.track({
-      message: { ...message, properties: { ...message.properties, send_to: 'AW-1/custom' } },
+      message: { ...message, properties: { ...message.properties, send_to: sendTo } },
     });
 
-    expect(window.gtag.mock.calls.map(([, , params]) => params.send_to)).toEqual(['AW-1/custom']);
+    expect(window.gtag.mock.calls.map(([, , params]) => params.send_to)).toEqual(expected);
   });
 
   test('page call sends one conversion per label', () => {

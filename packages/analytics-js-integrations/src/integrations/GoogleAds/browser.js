@@ -148,10 +148,8 @@ class GoogleAds {
         this.dynamicRemarketing,
       )
     ) {
-      // send_to in the event properties overrides the label in v2, so sending per label would repeat it
-      const hasSendToOverride = this.v2 && rudderElement.message.properties?.send_to;
-      const conversions = hasSendToOverride ? conversionData.slice(-1) : conversionData;
-      conversions.forEach(({ conversionLabel, eventName }) => {
+      const sentTo = [];
+      conversionData.forEach(({ conversionLabel, eventName }) => {
         const sendToValue = `${this.conversionId}/${conversionLabel}`;
 
         let properties = {
@@ -167,6 +165,12 @@ class GoogleAds {
         }
         properties = removeUndefinedAndNullValues(properties);
         properties = newCustomerAcquisitionReporting(properties);
+
+        // send_to from the event properties can override every label with the same target
+        if (sentTo.includes(properties.send_to)) {
+          return;
+        }
+        sentTo.push(properties.send_to);
 
         const eventLabel = this.enableConversionLabel ? 'conversion' : eventName;
         window.gtag('event', eventLabel, properties);
