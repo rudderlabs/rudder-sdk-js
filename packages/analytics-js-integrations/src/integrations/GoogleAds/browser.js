@@ -139,7 +139,7 @@ class GoogleAds {
       this.defaultPageConversion,
     );
     if (
-      conversionData.conversionLabel &&
+      conversionData.length > 0 &&
       shouldSendConversionEvent(
         event,
         this.trackConversions,
@@ -148,26 +148,26 @@ class GoogleAds {
         this.dynamicRemarketing,
       )
     ) {
-      const { conversionLabel } = conversionData;
-      const { eventName } = conversionData;
-      const sendToValue = `${this.conversionId}/${conversionLabel}`;
+      conversionData.forEach(({ conversionLabel, eventName }) => {
+        const sendToValue = `${this.conversionId}/${conversionLabel}`;
 
-      let properties = {
-        value: rudderElement.message?.properties?.revenue,
-        currency: rudderElement.message?.properties?.currency,
-        transaction_id: rudderElement.message?.properties?.order_id,
-        send_to: sendToValue,
-      };
-      if (this.v2) {
-        const updatedEventName = eventName.trim().replace(/\s+/g, '_');
-        const ecomPayload = prepareParamsAndEventName(rudderElement.message, updatedEventName);
-        properties = { ...properties, ...ecomPayload?.params };
-      }
-      properties = removeUndefinedAndNullValues(properties);
-      properties = newCustomerAcquisitionReporting(properties);
+        let properties = {
+          value: rudderElement.message?.properties?.revenue,
+          currency: rudderElement.message?.properties?.currency,
+          transaction_id: rudderElement.message?.properties?.order_id,
+          send_to: sendToValue,
+        };
+        if (this.v2) {
+          const updatedEventName = eventName.trim().replace(/\s+/g, '_');
+          const ecomPayload = prepareParamsAndEventName(rudderElement.message, updatedEventName);
+          properties = { ...properties, ...ecomPayload?.params };
+        }
+        properties = removeUndefinedAndNullValues(properties);
+        properties = newCustomerAcquisitionReporting(properties);
 
-      const eventLabel = this.enableConversionLabel ? 'conversion' : eventName;
-      window.gtag('event', eventLabel, properties);
+        const eventLabel = this.enableConversionLabel ? 'conversion' : eventName;
+        window.gtag('event', eventLabel, properties);
+      });
     }
 
     if (
@@ -222,7 +222,7 @@ class GoogleAds {
       this.defaultPageConversion,
     );
     if (
-      conversionData.conversionLabel &&
+      conversionData.length > 0 &&
       shouldSendConversionEvent(
         name,
         this.trackConversions,
@@ -231,12 +231,11 @@ class GoogleAds {
         this.dynamicRemarketing,
       )
     ) {
-      const { conversionLabel } = conversionData;
-      const { eventName } = conversionData;
-
-      const eventLabel = this.enableConversionLabel ? 'conversion' : eventName;
-      window.gtag('event', eventLabel, {
-        send_to: `${this.conversionId}/${conversionLabel}`,
+      conversionData.forEach(({ conversionLabel, eventName }) => {
+        const eventLabel = this.enableConversionLabel ? 'conversion' : eventName;
+        window.gtag('event', eventLabel, {
+          send_to: `${this.conversionId}/${conversionLabel}`,
+        });
       });
     }
 

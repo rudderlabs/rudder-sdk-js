@@ -94,24 +94,48 @@ describe('GoogleAds utilities shouldSendEvent function tests', () => {
 describe('GoogleAds utilities getConversionData function tests', () => {
   test('Event name is present in mapping', () => {
     const conversionData = getConversionData(mockEventTypeConversions, 'Sign Up', '');
-    expect(conversionData.eventName).toEqual('Sign Up');
-    expect(conversionData.conversionLabel).toEqual('15klCKLCs4gYETIBi58p');
+    expect(conversionData).toEqual([
+      { eventName: 'Sign Up', conversionLabel: '15klCKLCs4gYETIBi58p' },
+    ]);
   });
 
   test('Event name is not a string', () => {
     const conversionData = getConversionData(mockEventTypeConversions, 342, '');
-    expect(conversionData).toEqual({});
+    expect(conversionData).toEqual([]);
   });
 
   test('No event name is present', () => {
     const conversionData = getConversionData(mockEventTypeConversions, '', 'KhF2CKvCs4gYETIBi58p');
-    expect(conversionData.eventName).toEqual('Viewed a Page');
-    expect(conversionData.conversionLabel).toEqual('KhF2CKvCs4gYETIBi58p');
+    expect(conversionData).toEqual([
+      { eventName: 'Viewed a Page', conversionLabel: 'KhF2CKvCs4gYETIBi58p' },
+    ]);
   });
 
   test('No matching event name is present and no defaultPageConversion is present', () => {
     const conversionData = getConversionData(mockEventTypeConversions, 'Cart Checkout', '');
-    expect(conversionData).toEqual({});
+    expect(conversionData).toEqual([]);
+  });
+
+  test('Multiple rows match the event name', () => {
+    const conversionData = getConversionData(
+      [
+        { conversionLabel: 'label1', name: orderCompleted },
+        { conversionLabel: 'other', name: productAdded },
+        { conversionLabel: 'label2', name: 'order completed' },
+        { conversionLabel: 'label1', name: orderCompleted },
+        { conversionLabel: '', name: orderCompleted },
+      ],
+      orderCompleted,
+      '',
+    );
+    expect(conversionData).toEqual([
+      { eventName: orderCompleted, conversionLabel: 'label1' },
+      { eventName: 'order completed', conversionLabel: 'label2' },
+    ]);
+  });
+
+  test('No conversions are configured', () => {
+    expect(getConversionData(undefined, orderCompleted, '')).toEqual([]);
   });
 });
 

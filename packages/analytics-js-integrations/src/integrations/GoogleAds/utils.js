@@ -92,7 +92,7 @@ function shouldSendDynamicRemarketingEvent(
 }
 
 /**
- * returns conversionData object (conversionLabel and eventName)
+ * returns the list of conversions (conversionLabel and eventName) configured for the event
  * if eventName is not present but defaultPageConversion is configured then keeping default eventName as Viewed a Page
  * @param {*} eventTypeConversions
  * @param {*} eventName
@@ -100,19 +100,24 @@ function shouldSendDynamicRemarketingEvent(
  * @returns
  */
 function getConversionData(eventTypeConversions, eventName, defaultPageConversion) {
-  const conversionData = {};
+  const conversionData = [];
   if (eventTypeConversions) {
     if (eventName && typeof eventName === 'string') {
-      eventTypeConversions.forEach(eventTypeConversion => {
-        if (eventTypeConversion.name.toLowerCase() === eventName.toLowerCase()) {
-          // rudderElement["message"]["name"]
-          conversionData.conversionLabel = eventTypeConversion.conversionLabel;
-          conversionData.eventName = eventTypeConversion.name;
+      eventTypeConversions.forEach(({ name, conversionLabel }) => {
+        if (
+          name.toLowerCase() === eventName.toLowerCase() &&
+          conversionLabel &&
+          // a label repeated for the same event must not be counted as another conversion
+          !conversionData.some(conversion => conversion.conversionLabel === conversionLabel)
+        ) {
+          conversionData.push({ conversionLabel, eventName: name });
         }
       });
     } else if (defaultPageConversion) {
-      conversionData.conversionLabel = defaultPageConversion;
-      conversionData.eventName = 'Viewed a Page';
+      conversionData.push({
+        conversionLabel: defaultPageConversion,
+        eventName: 'Viewed a Page',
+      });
     }
   }
   return conversionData;
