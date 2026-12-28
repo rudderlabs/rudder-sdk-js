@@ -22,7 +22,7 @@ By default, the queue processes up to `maxItems` tasks at the same time, and sor
 
 - It processes one task at a time. The next one starts only when that one succeeds or gets no more retries.
 - A failed task goes back to the front, unchanged. The others wait until it is due again. When the browser is back online, the first task is retried early if its last attempt got no answer.
-- Tasks from the previous page of the same browser tab go before the page's own. Tasks from any other queue go after the ones that are waiting then.
+- Tasks from the previous page of the same browser tab go before the page's own. Tasks from any other queue go after the ones that are waiting then. With batching, they can go before the events of a batch that is not closed yet.
 - `maxItems` limits the waiting events, including those inside batches. The oldest ones are dropped first, even a failed task at the front. So, keep it well above the batch size.
 
 When a batch closes, it is split by identifier. So, only the order of the events with the same identifier is kept inside it.
