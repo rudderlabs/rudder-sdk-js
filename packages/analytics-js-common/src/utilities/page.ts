@@ -50,6 +50,8 @@ const onPageLeave = (
       if (document.visibilityState === 'hidden') {
         callback(false);
       }
+      // Older Chromium versions fire 'blur' right before this, which must not hold up that callback
+      pageLeft = false;
     });
   }
 

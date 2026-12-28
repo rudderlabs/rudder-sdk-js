@@ -43,6 +43,17 @@ describe('onPageLeave', () => {
       expect(evCallback.mock.calls).toEqual([[false]]);
     });
 
+    it('should fire callback for the page leave when blur comes right before pagehide', () => {
+      const evCallback = jest.fn();
+      onPageLeave(evCallback);
+
+      dispatchWindowEvent('blur');
+      dispatchWindowEvent('pagehide');
+      setVisibilityState('hidden');
+      dispatchDocumentEvent('visibilitychange');
+      expect(evCallback.mock.calls).toEqual([[true], [false]]);
+    });
+
     it('should fire callback on pagehide event with hidden state', () => {
       setVisibilityState('hidden');
       const evCallback = jest.fn();
