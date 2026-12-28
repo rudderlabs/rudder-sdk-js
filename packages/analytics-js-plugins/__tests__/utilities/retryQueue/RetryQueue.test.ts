@@ -1546,6 +1546,85 @@ describe('Queue', () => {
       expect(sentBy(nextPage)).toEqual([]);
     });
 
+    it('should not send the events twice when a duplicated tab has the same saved ID', () => {
+      const firstPage = createPage({ maxItems: 1 });
+      firstPage.start();
+      firstPage.addItem('a');
+      firstPage.addItem('b');
+      leave(firstPage);
+
+      const nextPage = createPage();
+      nextPage.start();
+      window.sessionStorage.setItem(handoverKey, firstPage.id);
+      const duplicatedTab = createPage();
+      duplicatedTab.start();
+
+      expect(sentBy(nextPage).sort()).toEqual(['a', 'b']);
+      expect(sentBy(duplicatedTab)).toEqual([]);
+    });
+
+    it('should not send the events twice when another tab has just taken over the queue', () => {
+      const firstPage = createPage({ maxItems: 1 });
+      firstPage.start();
+      firstPage.addItem('a');
+      leave(firstPage);
+
+      window.sessionStorage.clear();
+      const otherTab = createPage();
+      jest.advanceTimersByTime(otherTab.timeouts.reclaimTimeout);
+      otherTab.start();
+      jest.advanceTimersByTime(otherTab.timeouts.reclaimWait * 2);
+      expect(sentBy(otherTab)).toEqual(['a']);
+
+      window.sessionStorage.setItem(handoverKey, firstPage.id);
+      const nextPage = createPage();
+      nextPage.start();
+      expect(sentBy(nextPage)).toEqual([]);
+    });
+
+    it('should keep the events in the storage when it has no space for a second copy', () => {
+      const firstPage = createPage();
+      firstPage.start();
+      firstPage.setStorageEntry('queue', [
+        {
+          item: 'x'.repeat(24000),
+          id: 'a',
+          type: 'Single',
+          attemptNumber: 1,
+          time: schedule.now() + 60000,
+          retryReason: 'server-429',
+        },
+      ] as QueueItem[]);
+      leave(firstPage);
+
+      const setItem = defaultLocalStorage.setItem.bind(defaultLocalStorage);
+      const getUsed = () =>
+        defaultLocalStorage
+          .keys()
+          .reduce((sum, key) => sum + key.length + (localStorage.getItem(key) ?? '').length, 0);
+      const limit = getUsed() + 1000;
+      const storageSpy = jest
+        .spyOn(defaultLocalStorage, 'setItem')
+        .mockImplementation((key, value) => {
+          if (getUsed() + JSON.stringify(value).length > limit) {
+            throw new DOMException('Quota exceeded', 'QuotaExceededError');
+          }
+          setItem(key, value);
+        });
+
+      try {
+        const nextPage = createPage();
+        nextPage.start();
+        jest.advanceTimersByTime(100);
+
+        expect(defaultLocalStorage.getItem(`test.${nextPage.id}.queue`)).toEqual([
+          expect.objectContaining({ id: 'a' }),
+        ]);
+      } finally {
+        storageSpy.mockRestore();
+      }
+    });
+
     it('should make another tab that is checking on the queue stop', () => {
       const firstPage = createPage({ maxItems: 1 });
       firstPage.start();

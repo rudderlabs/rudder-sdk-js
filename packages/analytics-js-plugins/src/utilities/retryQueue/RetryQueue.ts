@@ -299,10 +299,6 @@ class RetryQueue implements IQueue<QueueItemData> {
     const store = id && this.getOtherStore(id);
     // Without an ack, another tab has taken the queue
     if (store && !isNullOrUndefined(store.get(QueueStatuses.ACK))) {
-      // Another tab that is checking on the queue stops when it sees these
-      store.set(QueueStatuses.RECLAIM_START, this.id);
-      store.set(QueueStatuses.ACK, this.schedule.now());
-
       this.reclaim(store, true);
     }
   }
@@ -965,6 +961,10 @@ class RetryQueue implements IQueue<QueueItemData> {
       batchQueue: other.get(QueueStatuses.BATCH_QUEUE) ?? [],
       queue: (other.get(QueueStatuses.QUEUE) ?? []) as QueueItem[],
     };
+    // Clear their queue in the same task that reads it, so that no other page can take it too.
+    // Do it before the save below, as a full storage has no space for a second copy
+    this.clearQueueEntries(other);
+
     const trackMessageIds: string[] = [];
 
     const addConcatQueue = (queue: QueueItem[] | Record<string, any> | null, isCutOff = false) => {
@@ -1042,50 +1042,34 @@ class RetryQueue implements IQueue<QueueItemData> {
     const queue = goesFirst ? [...claimed, ...our.queue] : [...our.queue, ...claimed];
     this.setStorageEntry(QueueStatuses.QUEUE, queue.sort(sortByTime));
 
-    // remove all keys one by on next tick to avoid NS_ERROR_STORAGE_BUSY error
-    this.clearQueueEntries(other, 1);
-
     // process the new items we claimed
     this.processHead();
   }
 
-  clearQueueEntries(other: IStore, localStorageBackoff: number) {
-    this.removeStorageEntry(other, 0, localStorageBackoff);
+  clearQueueEntries(other: IStore) {
+    Object.values(QueueStatuses).forEach(entry => this.removeStorageEntry(other, entry));
   }
 
-  removeStorageEntry(store: IStore, entryIdx: number, backoff: number, attempt = 1) {
-    const maxAttempts = 2;
-    const queueEntryKeys = Object.keys(QueueStatuses);
-    const entry = QueueStatuses[queueEntryKeys[entryIdx] as keyof typeof QueueStatuses];
+  removeStorageEntry(store: IStore, entry: string, attempt = 1) {
+    try {
+      store.remove(entry);
+    } catch (err) {
+      const storageBusyErr = 'NS_ERROR_STORAGE_BUSY';
+      const isLocalStorageBusy =
+        (err as any).name === storageBusyErr ||
+        (err as any).code === storageBusyErr ||
+        (err as any).code === 0x80630001;
 
-    (globalThis as typeof window).setTimeout(() => {
-      try {
-        store.remove(entry);
-
-        // clear the next entry
-        if (entryIdx + 1 < queueEntryKeys.length) {
-          this.removeStorageEntry(store, entryIdx + 1, backoff);
-        }
-      } catch (err) {
-        const storageBusyErr = 'NS_ERROR_STORAGE_BUSY';
-        const isLocalStorageBusy =
-          (err as any).name === storageBusyErr ||
-          (err as any).code === storageBusyErr ||
-          (err as any).code === 0x80630001;
-
-        if (isLocalStorageBusy && attempt < maxAttempts) {
-          // Try clearing the same entry again with some extra delay
-          this.removeStorageEntry(store, entryIdx, backoff + 40, attempt + 1);
-        } else {
-          this.logger?.error(RETRY_QUEUE_ENTRY_REMOVE_ERROR(RETRY_QUEUE, entry, attempt), err);
-        }
-
-        // clear the next entry after we've exhausted our attempts
-        if (attempt === maxAttempts && entryIdx + 1 < queueEntryKeys.length) {
-          this.removeStorageEntry(store, entryIdx + 1, backoff);
-        }
+      if (isLocalStorageBusy && attempt < 2) {
+        // Try clearing the same entry again with some delay
+        (globalThis as typeof window).setTimeout(
+          () => this.removeStorageEntry(store, entry, attempt + 1),
+          40,
+        );
+      } else {
+        this.logger?.error(RETRY_QUEUE_ENTRY_REMOVE_ERROR(RETRY_QUEUE, entry, attempt), err);
       }
-    }, backoff);
+    }
   }
 
   /**
