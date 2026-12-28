@@ -1131,6 +1131,306 @@ describe('Queue', () => {
     });
   });
 
+  describe('checking whether the owner of a queue is alive', () => {
+    let donor: Store;
+
+    beforeEach(() => {
+      donor = new Store(
+        {
+          name: 'test',
+          id: 'donor',
+          validKeys: QueueStatuses,
+          errorHandler: defaultStoreManager.errorHandler,
+          logger: defaultStoreManager.logger,
+        },
+        defaultLocalStorage,
+        defaultPluginsManager,
+      );
+      donor.set(QueueStatuses.ACK, schedule.now());
+      donor.set(QueueStatuses.QUEUE, [
+        { item: 'donor-item', time: 0, attemptNumber: 0, type: 'Single' },
+      ]);
+    });
+
+    it('should take over a queue after 3 seconds of silence, but not before', () => {
+      const freshQueue = new RetryQueue('test', {}, jest.fn(), defaultStoreManager);
+      freshQueue.schedule = schedule;
+
+      jest.advanceTimersByTime(2999);
+      freshQueue.start();
+      expect(donor.get(QueueStatuses.RECLAIM_START)).toBeNull();
+      freshQueue.stop();
+
+      jest.advanceTimersByTime(1);
+      freshQueue.start();
+      expect(donor.get(QueueStatuses.RECLAIM_START)).toBe(freshQueue.id);
+
+      jest.advanceTimersByTime(1000);
+      expect(freshQueue.processQueueCb).toHaveBeenCalledWith(
+        'donor-item',
+        expect.any(Function),
+        expect.objectContaining({ reclaimed: true }),
+      );
+      freshQueue.stop();
+    });
+
+    it.each([
+      ['first', 0.5],
+      ['second', 1.5],
+    ])('should stop when the owner reports before the %s check', (_, waits) => {
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimeout);
+      queue.start();
+      jest.advanceTimersByTime(queue.timeouts.reclaimWait * waits);
+      expect(donor.get(QueueStatuses.RECLAIM_START)).toBe(queue.id);
+
+      // The owner, which can be an older version of the SDK, only updates its ack
+      donor.set(QueueStatuses.ACK, schedule.now());
+      jest.advanceTimersByTime(queue.timeouts.reclaimWait * 2);
+
+      expect(queue.processQueueCb).not.toHaveBeenCalled();
+      expect(donor.get(QueueStatuses.QUEUE)).toHaveLength(1);
+    });
+
+    it('should take over the queue later if the owner goes silent again', () => {
+      jest.advanceTimersByTime(queue.timeouts.reclaimTimeout);
+      queue.start();
+      jest.advanceTimersByTime(queue.timeouts.reclaimWait * 1.5);
+      donor.set(QueueStatuses.ACK, schedule.now());
+
+      jest.advanceTimersByTime(
+        queue.timeouts.reclaimTimeout +
+          queue.timeouts.reclaimTimer +
+          queue.timeouts.reclaimWait * 2,
+      );
+
+      expect(queue.processQueueCb).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when to retry the items of another queue', () => {
+    const DELAY = 100000;
+    const NOW = 10 * DELAY;
+    let attempt: jest.Mock;
+    let failWith: (retryReason: string) => void;
+
+    const takeOver = (entries: Record<string, unknown>) => {
+      const donor = new Store(
+        {
+          name: 'test',
+          id: 'donor',
+          validKeys: QueueStatuses,
+          errorHandler: defaultStoreManager.errorHandler,
+          logger: defaultStoreManager.logger,
+        },
+        defaultLocalStorage,
+        defaultPluginsManager,
+      );
+      Object.entries(entries).forEach(([key, value]) => donor.set(key, value));
+      queue.reclaim(donor);
+    };
+    const takeOverWaiting = (entry: Partial<QueueItem>) =>
+      takeOver({ queue: [{ item: 'a', type: 'Single', id: 'a', ...entry }] });
+    const takeOverInProgress = (entry: Partial<QueueItem>) =>
+      takeOver({ inProgress: { id: { item: 'a', type: 'Single', ...entry } } });
+    const getAttemptNumbers = () => attempt.mock.calls.map(([, , info]) => info.retryAttemptNumber);
+    const getWaiting = () => (queue.getStorageEntry('queue') as QueueItem[])[0];
+
+    beforeEach(() => {
+      jest.setSystemTime(NOW);
+      attempt = jest.fn((_, done) => {
+        failWith = retryReason => done(new Error('failed'), { retryReason });
+      });
+      queue.processQueueCb = attempt;
+      queue.maxAttempts = 30;
+      queue.backoff = { minRetryDelay: DELAY, maxRetryDelay: DELAY, factor: 1, jitter: 0 };
+      queue.start();
+    });
+
+    it.each(['server-429', 'server-503'])(
+      'should wait for the rest of the delay if the server answered (%s)',
+      retryReason => {
+        // 70 of the 100 seconds have passed
+        takeOverWaiting({ attemptNumber: 3, time: NOW + 30000, retryReason });
+
+        jest.advanceTimersByTime(29999);
+        expect(attempt).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(1);
+        expect(getAttemptNumbers()).toEqual([3]);
+
+        failWith('server-0');
+        expect(getWaiting()).toMatchObject({ attemptNumber: 4, time: NOW + 30000 + DELAY });
+      },
+    );
+
+    it('should retry at once if the server answered and the delay has passed', () => {
+      takeOverWaiting({ attemptNumber: 3, time: NOW - 1, retryReason: 'server-503' });
+
+      expect(getAttemptNumbers()).toEqual([3]);
+    });
+
+    it.each([NOW + 49 * DELAY, undefined])(
+      'should not wait longer than one delay if the clock was moved back (last attempt at %s)',
+      lastAttemptedAt => {
+        takeOverWaiting({
+          attemptNumber: 3,
+          time: NOW + 50 * DELAY,
+          lastAttemptedAt,
+          retryReason: 'server-503',
+        });
+
+        jest.advanceTimersByTime(DELAY - 1);
+        expect(attempt).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(1);
+        expect(attempt).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('should not send earlier than planned because of the jitter', () => {
+      queue.backoff.jitter = 0.2;
+      const random = jest.spyOn(Math, 'random').mockReturnValue(0.49);
+      takeOverWaiting({
+        attemptNumber: 3,
+        time: NOW + DELAY,
+        lastAttemptedAt: NOW,
+        retryReason: 'server-503',
+      });
+      random.mockRestore();
+
+      jest.advanceTimersByTime(DELAY - 1);
+      expect(attempt).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1);
+      expect(attempt).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not count an early attempt of the items that fill a batch', () => {
+      queue.configureBatchMode({ batch: { enabled: true, maxItems: 1 } });
+      takeOver({
+        batchQueue: [{ item: 'a', type: 'Single', id: 'a', attemptNumber: 3, time: NOW + 30000 }],
+      });
+      expect(getAttemptNumbers()).toEqual([3]);
+
+      failWith('server-0');
+      expect(getWaiting()).toMatchObject({ item: ['a'], attemptNumber: 3, time: NOW + 30000 });
+    });
+
+    it.each(['server-0', 'client-timeout', undefined])(
+      'should retry at once if there was no answer, without counting an attempt before the planned time (%s)',
+      retryReason => {
+        takeOverWaiting({ attemptNumber: 3, time: NOW + 30000, retryReason });
+        expect(getAttemptNumbers()).toEqual([3]);
+
+        failWith('server-0');
+        expect(getWaiting()).toMatchObject({ attemptNumber: 3, time: NOW + 30000 });
+
+        // The one at the planned time counts
+        jest.advanceTimersByTime(30000);
+        expect(getAttemptNumbers()).toEqual([3, 3]);
+        failWith('server-0');
+        expect(getWaiting()).toMatchObject({ attemptNumber: 4, time: NOW + 30000 + DELAY });
+      },
+    );
+
+    it('should count an attempt after the planned time', () => {
+      takeOverWaiting({ attemptNumber: 3, time: NOW - 1, retryReason: 'server-0' });
+      failWith('server-0');
+
+      expect(getWaiting()).toMatchObject({ attemptNumber: 4, time: NOW + DELAY });
+    });
+
+    it('should count an attempt before the planned time if the server answers it', () => {
+      takeOverWaiting({ attemptNumber: 3, time: NOW + 30000, retryReason: 'server-0' });
+      failWith('server-503');
+
+      expect(getWaiting()).toMatchObject({ attemptNumber: 4, time: NOW + DELAY });
+    });
+
+    it('should not count an attempt that was already due when the browser came back online', () => {
+      takeOverWaiting({
+        attemptNumber: 3,
+        time: NOW - 5000,
+        originalTime: NOW + 30000,
+        retryReason: 'server-0',
+      });
+      failWith('server-0');
+
+      expect(getWaiting()).toMatchObject({ attemptNumber: 3, time: NOW + 30000 });
+    });
+
+    it('should count a request that was cut off, and retry it at once', () => {
+      takeOverInProgress({
+        attemptNumber: 2,
+        lastAttemptedAt: NOW - 1000,
+        retryReason: 'server-503',
+      });
+      expect(getAttemptNumbers()).toEqual([3]);
+
+      failWith('server-0');
+      expect(getWaiting()).toMatchObject({ attemptNumber: 3, time: NOW - 1000 + DELAY });
+    });
+
+    it('should not count the early attempts that are cut off, over several pages', () => {
+      takeOverInProgress({ attemptNumber: 2, lastAttemptedAt: NOW - 1000 });
+
+      [1, 2, 3].forEach(() => {
+        jest.advanceTimersByTime(2000);
+        const inProgress = queue.getStorageEntry('inProgress') as Record<string, QueueItem>;
+        queue.setStorageEntry('inProgress', {});
+        takeOver({ inProgress });
+      });
+      expect(getAttemptNumbers()).toEqual([3, 3, 3, 3]);
+
+      failWith('server-0');
+      expect(getWaiting()).toMatchObject({ attemptNumber: 3, time: NOW - 1000 + DELAY });
+    });
+
+    it('should count an attempt that was cut off after the planned time', () => {
+      takeOverInProgress({ attemptNumber: 3, dueTime: NOW - 2000, lastAttemptedAt: NOW - 1000 });
+
+      expect(getAttemptNumbers()).toEqual([4]);
+    });
+
+    it('should count each attempt when there is no time of the last one', () => {
+      takeOverInProgress({ attemptNumber: 2 });
+      expect(getAttemptNumbers()).toEqual([3]);
+
+      failWith('server-0');
+      expect(getWaiting()).toMatchObject({ attemptNumber: 4, time: NOW + DELAY });
+    });
+
+    it('should stop retrying a request that is always cut off', () => {
+      takeOverInProgress({ attemptNumber: 30, lastAttemptedAt: NOW - DELAY });
+      expect(getAttemptNumbers()).toEqual([31]);
+
+      const inProgress = queue.getStorageEntry('inProgress') as Record<string, QueueItem>;
+      queue.setStorageEntry('inProgress', {});
+      takeOver({ inProgress });
+
+      expect(attempt).toHaveBeenCalledTimes(1);
+      expect(size(queue)).toEqual({ queue: 0, inProgress: 0 });
+    });
+
+    it('should send the items that never failed at once', () => {
+      takeOverWaiting({ attemptNumber: 0, time: NOW + 50 * DELAY });
+      failWith('server-0');
+
+      expect(getAttemptNumbers()).toEqual([0]);
+      expect(getWaiting()).toMatchObject({ attemptNumber: 1, time: NOW + DELAY });
+    });
+
+    it('should keep the delay of the failed items in the unfinished batch', () => {
+      queue.configureBatchMode({ batch: { enabled: true, maxItems: 1 } });
+      takeOver({
+        batchQueue: [
+          { item: 'a', id: 'a', attemptNumber: 3, time: NOW + 30000, retryReason: 'server-503' },
+        ],
+      });
+      expect(attempt).not.toHaveBeenCalled();
+
+      jest.advanceTimersByTime(30000);
+      expect(getAttemptNumbers()).toEqual([3]);
+    });
+  });
+
   it('should log an error when another running queue already uses the same name', () => {
     // Two running queues sharing a name reclaim each other's items. See SDK-5473.
     const loggerErrorSpy = jest.spyOn(defaultLogger, 'error').mockImplementation();
@@ -2620,8 +2920,9 @@ describe('Queue', () => {
         ]),
       ).toEqual([
         ['in flight', 2, true],
-        ['a', 2, true],
-        ['b', 2, true],
+        // The attempts at the takeover were made before these two were due, so they don't count
+        ['a', 1, true],
+        ['b', 1, true],
       ]);
       expect(getQueued().map(({ item }) => item)).toEqual(['server']);
     });

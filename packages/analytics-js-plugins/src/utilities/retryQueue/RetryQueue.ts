@@ -68,6 +68,10 @@ const groupForBatching = (items: QueueItem[]): QueueItem[][] => {
 // 'server-0' means that there was no response
 const isAnsweredByServer = (retryReason?: string) => /^server-[1-9]/.test(retryReason as string);
 
+// Whether the last attempt was one that a takeover made before the item was due
+const wasEarly = ({ lastAttemptedAt, dueTime }: Pick<QueueItem, 'lastAttemptedAt' | 'dueTime'>) =>
+  (lastAttemptedAt as number) < (dueTime as number);
+
 const RETRY_QUEUE = 'RetryQueue';
 
 // Ids of the queues currently running on this page, keyed by queue name.
@@ -93,8 +97,6 @@ class RetryQueue implements IQueue<QueueItemData> {
   flushBatchTaskId?: string;
   batchingInProgress?: boolean;
   batchSizeCalcCb?: QueueBatchItemsSizeCalculatorCallback<QueueItemData>;
-  reclaimStartVal?: Nullable<string>;
-  reclaimEndVal?: Nullable<string>;
   isPageAccessible: boolean;
 
   /**
@@ -493,7 +495,7 @@ class RetryQueue implements IQueue<QueueItemData> {
   genBatchEntries(items: QueueItem[]): QueueItem<QueueItemData>[] {
     return groupForBatching(items).map(group => {
       // Failed items carry on with their attempts and keep their retry delay. The first item is the oldest
-      const { attemptNumber, firstAttemptedAt, lastAttemptedAt, retryReason } =
+      const { attemptNumber, firstAttemptedAt, lastAttemptedAt, retryReason, dueTime } =
         group[0] as QueueItem;
       const batchEntry = {
         ...this.genQueueItem(
@@ -505,6 +507,7 @@ class RetryQueue implements IQueue<QueueItemData> {
         firstAttemptedAt,
         lastAttemptedAt,
         retryReason,
+        dueTime,
       };
       if (attemptNumber > 0) {
         batchEntry.time = Math.max(...group.map(queueItem => queueItem.time));
@@ -530,11 +533,15 @@ class RetryQueue implements IQueue<QueueItemData> {
       retryReason,
       identifier,
       originalTime,
+      dueTime,
     } = qItem;
+    const isUncounted = !isAnsweredByServer(retryReason) && wasEarly(qItem);
     // Increment the attempt number as we're about to retry
-    const attemptNumberToUse = attemptNumber + 1;
+    const attemptNumberToUse = isUncounted ? attemptNumber : attemptNumber + 1;
     if (this.shouldRetry(item, attemptNumberToUse)) {
-      let time = this.schedule.now() + this.getDelay(attemptNumberToUse);
+      let time = isUncounted
+        ? (dueTime as number)
+        : this.schedule.now() + this.getDelay(attemptNumberToUse);
       // An early attempt that got no response must not push back the retry it replaced
       if (isDefined(originalTime) && !isAnsweredByServer(retryReason)) {
         time = Math.min(time, originalTime as number);
@@ -675,6 +682,7 @@ class RetryQueue implements IQueue<QueueItemData> {
           lastAttemptedAt: el.lastAttemptedAt,
           reclaimed: el.reclaimed,
           identifier: el.identifier,
+          dueTime: el.dueTime,
         };
 
         enqueueItem(el, id);
@@ -809,17 +817,37 @@ class RetryQueue implements IQueue<QueueItemData> {
   ack() {
     this.setStorageEntry(QueueStatuses.ACK, this.schedule.now());
 
-    if (this.reclaimStartVal != null) {
-      this.reclaimStartVal = null;
-      this.setStorageEntry(QueueStatuses.RECLAIM_START, null);
-    }
-
-    if (this.reclaimEndVal != null) {
-      this.reclaimEndVal = null;
-      this.setStorageEntry(QueueStatuses.RECLAIM_END, null);
-    }
-
     this.schedule.run(this.ack, this.timeouts.ackTimer, ScheduleModes.ASAP);
+  }
+
+  /**
+   * Decides when to retry an item of another queue.
+   * If the server answered the last attempt (e.g., 429 or 5xx), it waits for the rest of its delay.
+   * Otherwise, it's retried at once. That attempt counts only if the item is already due.
+   *
+   * @param {Object} el The item
+   * @param {Boolean} isCutOff Whether the other queue went away before its request finished
+   */
+  private getRetryOnTakeover(el: QueueItem, isCutOff: boolean) {
+    const now = this.schedule.now();
+    const isCounted = isCutOff && !wasEarly(el);
+    const attemptNumber = isCounted ? el.attemptNumber + 1 : el.attemptNumber;
+    const delay = this.getDelay(attemptNumber);
+    const plannedTime = isCounted
+      ? (el.lastAttemptedAt as number) + delay
+      : (el.dueTime ?? el.originalTime ?? el.time);
+    // If the last attempt is not in the past, the clock was moved back. So, wait for one delay at most
+    const dueTime =
+      (el.lastAttemptedAt as number) <= now ? plannedTime : Math.min(plannedTime, now + delay);
+
+    // An item without `lastAttemptedAt` is due too
+    if (attemptNumber === 0 || !(dueTime > now)) {
+      return { attemptNumber, time: now };
+    }
+
+    return !isCutOff && isAnsweredByServer(el.retryReason)
+      ? { attemptNumber, time: dueTime }
+      : { attemptNumber, time: now, dueTime };
   }
 
   /**
@@ -840,15 +868,14 @@ class RetryQueue implements IQueue<QueueItemData> {
     };
     const trackMessageIds: string[] = [];
 
-    const addConcatQueue = (
-      queue: QueueItem[] | Record<string, any> | null,
-      incrementAttemptNumberBy: number,
-    ) => {
+    const addConcatQueue = (queue: QueueItem[] | Record<string, any> | null, isCutOff = false) => {
       const concatIterator = (el: QueueItem | Record<string, any>) => {
         const id = el.id ?? generateUUID();
 
         if (trackMessageIds.includes(id)) {
           // duplicated event
+        } else if (isCutOff && !this.shouldRetry(el.item, el.attemptNumber)) {
+          // It was the last attempt
         } else {
           // Hack to determine the item type by the contents of the entry
           // After some point, we can remove this hack as most of the stale data will have been processed
@@ -857,8 +884,7 @@ class RetryQueue implements IQueue<QueueItemData> {
 
           our.queue.push({
             item: el.item,
-            attemptNumber: el.attemptNumber + incrementAttemptNumberBy,
-            time: this.schedule.now(),
+            ...this.getRetryOnTakeover(el as QueueItem, isCutOff),
             id,
             type: el.type ?? type,
             firstAttemptedAt: el.firstAttemptedAt,
@@ -880,11 +906,10 @@ class RetryQueue implements IQueue<QueueItemData> {
     };
 
     // The in-progress items are the oldest, so they go first. As the queue is abandoned,
-    // they have all failed: retry them immediately and increment the attempt#
-    addConcatQueue(their.inProgress, 1);
+    // they have all failed
+    addConcatQueue(their.inProgress, true);
 
-    // add their queue to ours, resetting run-time to immediate and copying the attempt#
-    addConcatQueue(their.queue, 0);
+    addConcatQueue(their.queue);
 
     // Process batch queue items. The batches they fill are added to our copy of the queue and
     // not enqueued, as the save below would overwrite them
@@ -901,7 +926,7 @@ class RetryQueue implements IQueue<QueueItemData> {
             // Mark the item as reclaimed from local storage
             reclaimed: true,
             type: el.type ?? SINGLE_QUEUE_ITEM_TYPE,
-            time: this.schedule.now(),
+            ...this.getRetryOnTakeover(el, false),
           });
           our.queue.push(...batchEntries);
           trackMessageIds.push(id);
@@ -909,7 +934,7 @@ class RetryQueue implements IQueue<QueueItemData> {
       });
     } else {
       // if batching is not enabled in the current instance, add those items to the main queue directly
-      addConcatQueue(their.batchQueue, 0);
+      addConcatQueue(their.batchQueue);
     }
 
     our.queue.sort(sortByTime);
@@ -963,7 +988,12 @@ class RetryQueue implements IQueue<QueueItemData> {
   }
 
   checkReclaim() {
-    const createReclaimStartTask = (store: IStore) => () => {
+    // `ackTime` is what we wrote when we started. Any other value means that the owner is alive
+    const createReclaimStartTask = (store: IStore, ackTime: number) => () => {
+      if (store.get(QueueStatuses.ACK) !== ackTime) {
+        return;
+      }
+
       if (store.get(QueueStatuses.RECLAIM_END) !== this.id) {
         return;
       }
@@ -974,7 +1004,11 @@ class RetryQueue implements IQueue<QueueItemData> {
 
       this.reclaim(store);
     };
-    const createReclaimEndTask = (store: IStore) => () => {
+    const createReclaimEndTask = (store: IStore, ackTime: number) => () => {
+      if (store.get(QueueStatuses.ACK) !== ackTime) {
+        return;
+      }
+
       if (store.get(QueueStatuses.RECLAIM_START) !== this.id) {
         return;
       }
@@ -982,17 +1016,18 @@ class RetryQueue implements IQueue<QueueItemData> {
       store.set(QueueStatuses.RECLAIM_END, this.id);
 
       this.schedule.run(
-        createReclaimStartTask(store),
+        createReclaimStartTask(store, ackTime),
         this.timeouts.reclaimWait,
         ScheduleModes.ABANDON,
       );
     };
     const tryReclaim = (store: IStore) => {
+      const ackTime = this.schedule.now();
       store.set(QueueStatuses.RECLAIM_START, this.id);
-      store.set(QueueStatuses.ACK, this.schedule.now());
+      store.set(QueueStatuses.ACK, ackTime);
 
       this.schedule.run(
-        createReclaimEndTask(store),
+        createReclaimEndTask(store, ackTime),
         this.timeouts.reclaimWait,
         ScheduleModes.ABANDON,
       );
