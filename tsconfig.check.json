@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "noEmit": true,
+    "baseUrl": null,
+    "downlevelIteration": null,
+    "ignoreDeprecations": null,
+    "target": "es2022"
+  },
+  "include": ["packages/*/src/**/*", "types/**/*"],
+  "exclude": ["**/node_modules", "**/dist"]
+}

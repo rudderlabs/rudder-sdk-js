@@ -30,6 +30,7 @@
     "test:ci": "nx affected -t test --base=$BASE_REF --configuration=ci --runInBand --forceExit",
     "check:lint:ci": "nx affected -t check:lint:ci --base=$BASE_REF --verbose",
     "check:lint": "nx run-many -t check:lint --verbose",
+    "check:types": "bun check --no-script -p tsconfig.check.json",
     "check:size": "nx run-many -t check:size --verbose",
     "check:size:build": "nx run-many -t check:size:build",
     "check:size:build:pre-commit:affected": "nx affected -t check:size:build --base=HEAD",
