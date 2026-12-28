@@ -1448,8 +1448,23 @@ describe('Queue', () => {
       pages.push(page);
       return page;
     };
-    const leave = (page: RetryQueue) => {
+    const setVisibility = (visibilityState: DocumentVisibilityState) => {
+      Object.defineProperty(document, 'visibilityState', {
+        value: visibilityState,
+        configurable: true,
+      });
+    };
+    const hidePage = () => {
+      setVisibility('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    // A visible page that goes away is hidden after 'pagehide'
+    const unloadPage = () => {
       window.dispatchEvent(new Event('pagehide'));
+      hidePage();
+    };
+    const leave = (page: RetryQueue) => {
+      unloadPage();
       page.stop();
     };
     const sentBy = (page: RetryQueue) =>
@@ -1459,9 +1474,13 @@ describe('Queue', () => {
 
     beforeEach(() => {
       window.sessionStorage.clear();
+      setVisibility('visible');
+      // The pages of earlier tests are still listening. Let them notice the next leave too
+      window.dispatchEvent(new Event('focus'));
     });
 
     afterEach(() => {
+      setVisibility('visible');
       pages.splice(0).forEach(page => page.stop());
     });
 
@@ -1507,7 +1526,7 @@ describe('Queue', () => {
     });
 
     it.each([
-      ['the page is only hidden', () => document.dispatchEvent(new Event('visibilitychange'))],
+      ['the page is only hidden', hidePage],
       ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
     ])('should not hand over the queue when %s', (_, act) => {
       createPage().start();
@@ -1516,9 +1535,22 @@ describe('Queue', () => {
       expect(window.sessionStorage.getItem(handoverKey)).toBeNull();
     });
 
+    it.each([
+      ['hidden', hidePage],
+      ['out of focus', () => window.dispatchEvent(new Event('blur'))],
+    ])('should hand over the queue when a page that is %s goes away', (_, act) => {
+      const page = createPage();
+      page.start();
+      act();
+      jest.advanceTimersByTime(1);
+      unloadPage();
+
+      expect(window.sessionStorage.getItem(handoverKey)).toBe(page.id);
+    });
+
     it('should not hand over a queue that is in memory', () => {
       createPage({}, 'memoryStorage').start();
-      window.dispatchEvent(new Event('pagehide'));
+      unloadPage();
 
       expect(window.sessionStorage.getItem(handoverKey)).toBeNull();
     });
@@ -1528,7 +1560,7 @@ describe('Queue', () => {
       page.start();
       (page.store as Store).swapQueueStoreToInMemoryEngine();
       defaultLocalStorage.clear();
-      window.dispatchEvent(new Event('pagehide'));
+      unloadPage();
 
       expect(window.sessionStorage.getItem(handoverKey)).toBeNull();
     });
@@ -1722,6 +1754,7 @@ describe('Queue', () => {
 
     describe('when the browser restores the page from memory', () => {
       const restore = () => {
+        setVisibility('visible');
         window.dispatchEvent(new Event('pageshow'));
       };
 
@@ -1731,7 +1764,7 @@ describe('Queue', () => {
         page.addItem('a');
         page.addItem('b');
         const { id } = page;
-        window.dispatchEvent(new Event('pagehide'));
+        unloadPage();
 
         restore();
         page.addItem('c');
@@ -1748,7 +1781,7 @@ describe('Queue', () => {
         page.start();
         page.addItem('a');
         const done = (page.processQueueCb as jest.Mock).mock.calls[0][1] as DoneCallback;
-        window.dispatchEvent(new Event('pagehide'));
+        unloadPage();
         window.sessionStorage.removeItem(handoverKey);
 
         restore();
@@ -1762,7 +1795,7 @@ describe('Queue', () => {
         const page = createPage();
         page.addItem('a');
         const { id } = page;
-        window.dispatchEvent(new Event('pagehide'));
+        unloadPage();
 
         restore();
         jest.advanceTimersByTime(1);

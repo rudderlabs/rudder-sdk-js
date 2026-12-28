@@ -235,13 +235,17 @@ class RetryQueue implements IQueue<QueueItemData> {
 
   /**
    * Leaves the id of this queue in sessionStorage, for the next page of the same browser tab.
-   * Not `onPageLeave`, as that also fires when the page is only hidden.
    */
   private handOverOnPageLeave() {
     const win = globalThis as typeof window;
     let handedOver = false;
 
-    win.addEventListener('pagehide', () => {
+    onPageLeave(isAccessible => {
+      if (isAccessible) {
+        // Only hidden, or out of focus
+        return;
+      }
+
       try {
         // Nothing to hand over if the queue is not running, or is in memory because the storage was full
         handedOver = this.scheduleTimeoutActive && this.isInLocalStorage();
@@ -296,6 +300,7 @@ class RetryQueue implements IQueue<QueueItemData> {
     let id;
     try {
       const { sessionStorage } = globalThis as typeof window;
+      // Firefox shows the next page what is saved on 'pagehide' only if the page has used sessionStorage before
       id = sessionStorage.getItem(this.handoverKey);
       sessionStorage.removeItem(this.handoverKey);
     } catch {
