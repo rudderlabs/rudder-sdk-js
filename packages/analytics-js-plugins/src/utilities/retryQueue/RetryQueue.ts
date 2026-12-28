@@ -276,8 +276,9 @@ class RetryQueue implements IQueue<QueueItemData> {
         win.setTimeout(() => this.start(), RESTORE_WAIT_MS);
       }
     };
-    win.addEventListener('pageshow', startAnew);
-    // This comes before `pageshow`. Capture it, to be ahead of the site's listeners that track events
+    // Capture both events, to be ahead of the site's listeners that track events.
+    // Chromium ignores that for `pageshow`, but fires `visibilitychange` first. Safari can still report the page as hidden then
+    win.addEventListener('pageshow', startAnew, true);
     win.addEventListener(
       'visibilitychange',
       () => {

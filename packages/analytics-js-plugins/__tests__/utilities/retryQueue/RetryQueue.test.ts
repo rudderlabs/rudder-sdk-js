@@ -1810,6 +1810,27 @@ describe('Queue', () => {
         expect(waitingIn(page)).toEqual(['a']);
       });
 
+      it('should start anew before the listeners of the site, even if the page is still hidden', () => {
+        let page: RetryQueue;
+        const siteListener = () => page.addItem('b');
+        window.addEventListener('pageshow', siteListener);
+        try {
+          page = createPage();
+          page.start();
+          const { id } = page;
+          unloadPage();
+
+          window.dispatchEvent(new Event('pageshow'));
+          expect(page.id).not.toBe(id);
+          expect(sentBy(page)).toEqual([]);
+
+          jest.advanceTimersByTime(100);
+          expect(sentBy(page)).toEqual(['b']);
+        } finally {
+          window.removeEventListener('pageshow', siteListener);
+        }
+      });
+
       it('should send the events it takes over as an accessible page again', () => {
         const page = createPage({ batch: { enabled: true } });
         page.start();
