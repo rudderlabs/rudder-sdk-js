@@ -1810,6 +1810,21 @@ describe('Queue', () => {
         expect(waitingIn(page)).toEqual(['a']);
       });
 
+      it('should send the events it takes over as an accessible page again', () => {
+        const page = createPage({ batch: { enabled: true } });
+        page.start();
+        page.addItem('a');
+        unloadPage();
+
+        restore();
+        jest.advanceTimersByTime(100);
+
+        const infos = (page.processQueueCb as jest.Mock).mock.calls.map(
+          ([, , { isPageAccessible }]) => isPageAccessible,
+        );
+        expect(infos).toEqual([false, true]);
+      });
+
       it('should keep the events for other pages when it goes away again at once', () => {
         const page = createPage();
         page.start();

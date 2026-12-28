@@ -266,6 +266,7 @@ class RetryQueue implements IQueue<QueueItemData> {
     const startAnew = () => {
       if (handedOver) {
         handedOver = false;
+        this.isPageAccessible = true;
         this.stop();
         this.id = generateUUID();
         this.setUpStore(LOCAL_STORAGE);
@@ -304,8 +305,10 @@ class RetryQueue implements IQueue<QueueItemData> {
     try {
       const { sessionStorage } = globalThis as typeof window;
       // Firefox shows the next page what is saved on 'pagehide' only if the page has used sessionStorage before
-      id = sessionStorage.getItem(this.handoverKey);
+      const savedId = sessionStorage.getItem(this.handoverKey);
       sessionStorage.removeItem(this.handoverKey);
+      // Elsewhere, later pages would not find the events
+      id = this.isInLocalStorage() && savedId;
     } catch {
       // Other pages take over the queue after the usual wait
     }
@@ -317,9 +320,7 @@ class RetryQueue implements IQueue<QueueItemData> {
       !isNullOrUndefined(store.get(QueueStatuses.ACK)) &&
       !isNullOrUndefined(store.get(QueueStatuses.QUEUE)) &&
       // Another tab is about to take it, or an older SDK version just did
-      isNullOrUndefined(store.get(QueueStatuses.RECLAIM_END)) &&
-      // Elsewhere, later pages would not find the events
-      this.isInLocalStorage()
+      isNullOrUndefined(store.get(QueueStatuses.RECLAIM_END))
     ) {
       this.reclaim(store, true);
     }
