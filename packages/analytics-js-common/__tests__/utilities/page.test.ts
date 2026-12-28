@@ -31,13 +31,16 @@ describe('onPageLeave', () => {
   });
 
   describe('basic event handling', () => {
-    it('should fire callback on pagehide event with visible state', () => {
+    it('should wait for visibilitychange after pagehide with visible state', () => {
       const evCallback = jest.fn();
       onPageLeave(evCallback);
 
       dispatchWindowEvent('pagehide');
-      expect(evCallback).toHaveBeenCalledTimes(1);
-      expect(evCallback).toHaveBeenCalledWith(false);
+      expect(evCallback).not.toHaveBeenCalled();
+
+      setVisibilityState('hidden');
+      dispatchDocumentEvent('visibilitychange');
+      expect(evCallback.mock.calls).toEqual([[false]]);
     });
 
     it('should fire callback on pagehide event with hidden state', () => {
@@ -113,11 +116,17 @@ describe('onPageLeave', () => {
       expect(evCallback).toHaveBeenCalledWith(false);
     });
 
-    it('should fire callback again on visibilitychange after pagehide', () => {
+    it('should report the page as accessible again once it is restored', () => {
       const evCallback = jest.fn();
       onPageLeave(evCallback);
 
       dispatchWindowEvent('pagehide');
+      setVisibilityState('hidden');
+      dispatchDocumentEvent('visibilitychange');
+
+      setVisibilityState('visible');
+      dispatchDocumentEvent('visibilitychange');
+
       setVisibilityState('hidden');
       dispatchDocumentEvent('visibilitychange');
       expect(evCallback.mock.calls).toEqual([[false], [true]]);
@@ -190,6 +199,8 @@ describe('onPageLeave', () => {
       dispatchDocumentEvent('visibilitychange');
 
       dispatchWindowEvent('pagehide');
+      setVisibilityState('hidden');
+      dispatchDocumentEvent('visibilitychange');
       expect(evCallback).toHaveBeenCalledTimes(2);
 
       expect(evCallback).toHaveBeenNthCalledWith(1, true);
@@ -314,6 +325,8 @@ describe('onPageLeave', () => {
 
       setVisibilityState('visible');
       dispatchWindowEvent('pagehide');
+      setVisibilityState('hidden');
+      dispatchDocumentEvent('visibilitychange');
       expect(evCallback).toHaveBeenCalledWith(false);
     });
 

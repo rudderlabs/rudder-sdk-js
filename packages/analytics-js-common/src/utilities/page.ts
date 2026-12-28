@@ -13,6 +13,7 @@ const onPageLeave = (
   // are fired at once.
   let pageLeft = false;
   let isAccessible = false;
+  let isPageHiding = false;
 
   function handleOnLeave() {
     if (pageLeft) {
@@ -42,9 +43,14 @@ const onPageLeave = (
       handleOnLeave();
     });
   } else {
-    // It's not limited to one call per tick, as the site can track events between
-    // 'pagehide' and 'visibilitychange'. Browsers fire them in either order.
-    (globalThis as typeof window).addEventListener('pagehide', () => callback(false));
+    (globalThis as typeof window).addEventListener('pagehide', () => {
+      isPageHiding = true;
+      // A visible page gets 'visibilitychange' next. Leave the callback to it, as Firefox
+      // can lose a beacon that is sent on 'pagehide' while the tab closes.
+      if (document.visibilityState === 'hidden') {
+        callback(false);
+      }
+    });
   }
 
   // This is important for iOS Safari browser as it does not
@@ -61,10 +67,11 @@ const onPageLeave = (
 
   // Catches visibility changes, such as switching tabs or minimizing the browser.
   document.addEventListener('visibilitychange', () => {
-    isAccessible = true;
     if (document.visibilityState === 'hidden') {
+      isAccessible = !isPageHiding;
       handleOnLeave();
     } else {
+      isPageHiding = false;
       pageLeft = false;
     }
   });
