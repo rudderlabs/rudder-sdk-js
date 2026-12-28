@@ -259,14 +259,21 @@ describe('onPageLeave', () => {
       expect(evCallback).toHaveBeenCalledWith(false);
     });
 
-    it('should not subscribe to pagehide event when avoidBfCacheOptimization is true', () => {
+    it.each([
+      [true, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/91.0.4472.124 Safari/537.36'],
+      [false, 'Mozilla/5.0 (Windows NT 10.0; Trident/7.0; rv:11.0) like Gecko'],
+    ])('should ignore pagehide in beforeunload mode (%s, %s)', (avoidBfCache, userAgent) => {
+      (globalThis.navigator as any).userAgent = userAgent;
       const evCallback = jest.fn();
-      onPageLeave(evCallback, true);
+      onPageLeave(evCallback, avoidBfCache);
 
       dispatchWindowEvent('beforeunload');
+      expect(evCallback.mock.calls).toEqual([[false]]);
+
       jest.runAllTimers();
+      setVisibilityState('hidden');
       dispatchWindowEvent('pagehide');
-      expect(evCallback).toHaveBeenCalledTimes(1);
+      expect(evCallback.mock.calls).toEqual([[false]]);
     });
 
     it('should not subscribe to beforeunload event on modern browsers when avoidBfCacheOptimization is false', () => {
