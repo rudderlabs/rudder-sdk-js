@@ -32,6 +32,7 @@ import {
   DEFAULT_RECLAIM_TIMER_MS,
   DEFAULT_RECLAIM_TIMEOUT_MS,
   DEFAULT_RECLAIM_WAIT_MS,
+  RESTORE_WAIT_MS,
   DEFAULT_BATCH_FLUSH_INTERVAL_MS,
   MIN_TIMER_SCALE_FACTOR,
   MAX_TIMER_SCALE_FACTOR,
@@ -83,7 +84,8 @@ class RetryQueue implements IQueue<QueueItemData> {
   name: string;
   id: string;
   processQueueCb: QueueProcessCallback<QueueItemData>;
-  store: IStore;
+  store!: IStore;
+  handoverKey: string;
   storeManager: IStoreManager;
   maxItems: number;
   timeouts: QueueTimeouts;
@@ -123,6 +125,7 @@ class RetryQueue implements IQueue<QueueItemData> {
     this.logger = logger;
     this.name = name;
     this.id = generateUUID();
+    this.handoverKey = `${name}.handover`;
 
     this.processQueueCb = queueProcessCb;
     this.batchSizeCalcCb = queueBatchItemsSizeCalculatorCb;
@@ -163,16 +166,7 @@ class RetryQueue implements IQueue<QueueItemData> {
     this.schedule = new Schedule();
     this.processId = '0';
 
-    // Set up our empty queues
-    this.store = this.storeManager.setStore({
-      id: this.id,
-      name: this.name,
-      validKeys: QueueStatuses,
-      type: storageType,
-      errorHandler: this.storeManager.errorHandler,
-      logger: this.storeManager.logger,
-    });
-    this.setDefaultQueueEntries();
+    this.setUpStore(storageType);
 
     // bind recurring tasks for ease of use
     this.ack = this.ack.bind(this);
@@ -185,7 +179,26 @@ class RetryQueue implements IQueue<QueueItemData> {
     // Flush the queue on page leave
     this.flushBatchOnPageLeave();
 
+    if (storageType === LOCAL_STORAGE) {
+      this.handOverOnPageLeave();
+    }
+
     this.scheduleTimeoutActive = false;
+  }
+
+  /**
+   * Sets up our empty queues
+   */
+  private setUpStore(type: StorageType) {
+    this.store = this.storeManager.setStore({
+      id: this.id,
+      name: this.name,
+      validKeys: QueueStatuses,
+      type,
+      errorHandler: this.storeManager.errorHandler,
+      logger: this.storeManager.logger,
+    });
+    this.setDefaultQueueEntries();
   }
 
   private setDefaultQueueEntries() {
@@ -218,6 +231,99 @@ class RetryQueue implements IQueue<QueueItemData> {
   flushBatchOnPageLeave() {
     if (this.batch.enabled) {
       onPageLeave(this.flushBatch);
+    }
+  }
+
+  /**
+   * Leaves the id of this queue in sessionStorage, for the next page of the same browser tab.
+   */
+  private handOverOnPageLeave() {
+    const win = globalThis as typeof window;
+    let handedOver = false;
+
+    onPageLeave(isAccessible => {
+      if (isAccessible) {
+        // Only hidden, or out of focus
+        return;
+      }
+
+      try {
+        // Nothing to hand over if the queue is not running, or is in memory because the storage was full
+        handedOver = this.scheduleTimeoutActive && this.isInLocalStorage();
+        if (handedOver) {
+          // A tab that checked on this queue before must not hold up the next page
+          this.store.remove(QueueStatuses.RECLAIM_END);
+          win.sessionStorage.setItem(this.handoverKey, this.id);
+        }
+      } catch {
+        // The next page takes over the queue after the usual wait
+        handedOver = false;
+      }
+    });
+
+    // When the browser restores this page from memory, another page may have taken the queue.
+    // So, carry on with a new one, and take over what is left like any next page does
+    const startAnew = () => {
+      if (handedOver) {
+        handedOver = false;
+        this.isPageAccessible = true;
+        this.stop();
+        this.id = generateUUID();
+        this.setUpStore(LOCAL_STORAGE);
+        // Other pages find the events that are tracked before the start only with this
+        this.setStorageEntry(QueueStatuses.ACK, this.schedule.now());
+        // Chromium shows what the page in between has saved some milliseconds later, and its events go first
+        win.setTimeout(() => this.start(), RESTORE_WAIT_MS);
+      }
+    };
+    // Capture both events, to be ahead of the site's listeners that track events.
+    // Chromium ignores that for `pageshow`, but fires `visibilitychange` first. Safari can still report the page as hidden then
+    win.addEventListener('pageshow', startAnew, true);
+    win.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState === 'visible') {
+          startAnew();
+        }
+      },
+      true,
+    );
+  }
+
+  /**
+   * Returns whether this queue is in localStorage, and not elsewhere because the storage was full
+   */
+  private isInLocalStorage(): boolean {
+    const ackKey = this.store.createValidKey(QueueStatuses.ACK) as string;
+    return !isNullOrUndefined((globalThis as typeof window).localStorage.getItem(ackKey));
+  }
+
+  /**
+   * Takes over the queue of the previous page of the same browser tab at once
+   */
+  private takeHandedOverQueue() {
+    let id;
+    try {
+      const { sessionStorage } = globalThis as typeof window;
+      // Firefox shows the next page what is saved on 'pagehide' only if the page has used sessionStorage before
+      const savedId = sessionStorage.getItem(this.handoverKey);
+      sessionStorage.removeItem(this.handoverKey);
+      // Elsewhere, later pages would not find the events
+      id = this.isInLocalStorage() && savedId;
+    } catch {
+      // Other pages take over the queue after the usual wait
+    }
+
+    const store = id && this.getOtherStore(id);
+    if (
+      store &&
+      // Without these, another tab has taken the queue. Older SDK versions clear `queue` before `ack`
+      !isNullOrUndefined(store.get(QueueStatuses.ACK)) &&
+      !isNullOrUndefined(store.get(QueueStatuses.QUEUE)) &&
+      // Another tab is about to take it, or an older SDK version just did
+      isNullOrUndefined(store.get(QueueStatuses.RECLAIM_END))
+    ) {
+      this.reclaim(store, true);
     }
   }
 
@@ -272,6 +378,7 @@ class RetryQueue implements IQueue<QueueItemData> {
     this.scheduleTimeoutActive = true;
     this.scheduleFlushBatch();
     this.ack();
+    this.takeHandedOverQueue();
     this.checkReclaim();
     this.processHead();
   }
@@ -620,6 +727,7 @@ class RetryQueue implements IQueue<QueueItemData> {
       (this.getStorageEntry(QueueStatuses.QUEUE) as Nullable<QueueItem<QueueItemData>[]>) ?? [];
     const now = this.schedule.now();
     const toRun: InProgressQueueItem[] = [];
+    const queueId = this.id;
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const processItemCallback =
@@ -638,7 +746,8 @@ class RetryQueue implements IQueue<QueueItemData> {
         // An entry may be waiting for the slot that just got free
         this.scheduleProcessHead();
 
-        if (err) {
+        // If this page has a new queue since then, the item was left in the old one
+        if (err && queueId === this.id) {
           this.requeue({
             ...el,
             firstAttemptedAt,
@@ -827,8 +936,9 @@ class RetryQueue implements IQueue<QueueItemData> {
    *
    * @param {Object} el The item
    * @param {Boolean} isCutOff Whether the other queue went away before its request finished
+   * @param {Number} dueNow The time to give to the items that are retried at once
    */
-  private getRetryOnTakeover(el: QueueItem, isCutOff: boolean) {
+  private getRetryOnTakeover(el: QueueItem, isCutOff: boolean, dueNow = this.schedule.now()) {
     const now = this.schedule.now();
     const isCounted = isCutOff && !wasEarly(el);
     const attemptNumber = isCounted ? el.attemptNumber + 1 : el.attemptNumber;
@@ -842,12 +952,12 @@ class RetryQueue implements IQueue<QueueItemData> {
 
     // An item without `lastAttemptedAt` is due too
     if (attemptNumber === 0 || !(dueTime > now)) {
-      return { attemptNumber, time: now };
+      return { attemptNumber, time: dueNow };
     }
 
     return !isCutOff && isAnsweredByServer(el.retryReason)
       ? { attemptNumber, time: dueTime }
-      : { attemptNumber, time: now, dueTime };
+      : { attemptNumber, time: dueNow, dueTime };
   }
 
   /**
@@ -856,16 +966,29 @@ class RetryQueue implements IQueue<QueueItemData> {
    * Reads through the handle `findOtherQueues` discovered rather than building a
    * fresh one: a quota error during the handshake swaps that handle to the
    * in-memory engine, and a new localStorage store would find nothing.
+   *
+   * @param {IStore} other The store of the other queue
+   * @param {Boolean} goesFirst Whether its items go before the ones already in our queue
    */
-  reclaim(other: IStore) {
+  reclaim(other: IStore, goesFirst = false) {
     const our = {
       queue: (this.getStorageEntry(QueueStatuses.QUEUE) ?? []) as QueueItem[],
     };
+    const claimed: QueueItem[] = [];
+    // The queue is sorted by time, so to go first the items must not be due after ours
+    const time = Math.min(
+      this.schedule.now(),
+      ...(goesFirst ? our.queue.map(queueItem => queueItem.time) : []),
+    );
     const their = {
       inProgress: other.get(QueueStatuses.IN_PROGRESS) ?? {},
       batchQueue: other.get(QueueStatuses.BATCH_QUEUE) ?? [],
       queue: (other.get(QueueStatuses.QUEUE) ?? []) as QueueItem[],
     };
+    // Clear their queue in the same task that reads it, so that no other page can take it too.
+    // Do it before the save below, as a full storage has no space for a second copy
+    this.clearQueueEntries(other);
+
     const trackMessageIds: string[] = [];
 
     const addConcatQueue = (queue: QueueItem[] | Record<string, any> | null, isCutOff = false) => {
@@ -882,9 +1005,9 @@ class RetryQueue implements IQueue<QueueItemData> {
           // and the new entries will have the type field set
           const type = Array.isArray(el.item) ? BATCH_QUEUE_ITEM_TYPE : SINGLE_QUEUE_ITEM_TYPE;
 
-          our.queue.push({
+          claimed.push({
             item: el.item,
-            ...this.getRetryOnTakeover(el as QueueItem, isCutOff),
+            ...this.getRetryOnTakeover(el as QueueItem, isCutOff, time),
             id,
             type: el.type ?? type,
             firstAttemptedAt: el.firstAttemptedAt,
@@ -913,7 +1036,7 @@ class RetryQueue implements IQueue<QueueItemData> {
 
     // Process batch queue items. The batches they fill are added to our copy of the queue and
     // not enqueued, as the save below would overwrite them
-    if (this.batch.enabled) {
+    if (this.batch.enabled && !goesFirst) {
       their.batchQueue.forEach((el: QueueItem) => {
         const id = el.id ?? generateUUID();
         if (trackMessageIds.includes(id)) {
@@ -928,63 +1051,67 @@ class RetryQueue implements IQueue<QueueItemData> {
             type: el.type ?? SINGLE_QUEUE_ITEM_TYPE,
             ...this.getRetryOnTakeover(el, false),
           });
-          our.queue.push(...batchEntries);
+          claimed.push(...batchEntries);
           trackMessageIds.push(id);
         }
       });
     } else {
-      // if batching is not enabled in the current instance, add those items to the main queue directly
-      addConcatQueue(their.batchQueue);
+      // if batching is not enabled in the current instance, or our batch must not mix with theirs,
+      // add those items to the main queue directly
+      addConcatQueue(
+        this.batch.enabled ? this.genBatchEntries(their.batchQueue) : their.batchQueue,
+      );
     }
 
-    our.queue.sort(sortByTime);
-
-    this.setStorageEntry(QueueStatuses.QUEUE, our.queue);
-
-    // remove all keys one by on next tick to avoid NS_ERROR_STORAGE_BUSY error
-    this.clearQueueEntries(other, 1);
+    const queue = goesFirst ? [...claimed, ...our.queue] : [...our.queue, ...claimed];
+    this.setStorageEntry(QueueStatuses.QUEUE, queue.sort(sortByTime));
 
     // process the new items we claimed
     this.processHead();
   }
 
-  clearQueueEntries(other: IStore, localStorageBackoff: number) {
-    this.removeStorageEntry(other, 0, localStorageBackoff);
+  clearQueueEntries(other: IStore) {
+    Object.values(QueueStatuses).forEach(entry => this.removeStorageEntry(other, entry));
   }
 
-  removeStorageEntry(store: IStore, entryIdx: number, backoff: number, attempt = 1) {
-    const maxAttempts = 2;
-    const queueEntryKeys = Object.keys(QueueStatuses);
-    const entry = QueueStatuses[queueEntryKeys[entryIdx] as keyof typeof QueueStatuses];
+  removeStorageEntry(store: IStore, entry: string, attempt = 1) {
+    try {
+      store.remove(entry);
+    } catch (err) {
+      const storageBusyErr = 'NS_ERROR_STORAGE_BUSY';
+      const isLocalStorageBusy =
+        (err as any).name === storageBusyErr ||
+        (err as any).code === storageBusyErr ||
+        (err as any).code === 0x80630001;
 
-    (globalThis as typeof window).setTimeout(() => {
-      try {
-        store.remove(entry);
-
-        // clear the next entry
-        if (entryIdx + 1 < queueEntryKeys.length) {
-          this.removeStorageEntry(store, entryIdx + 1, backoff);
-        }
-      } catch (err) {
-        const storageBusyErr = 'NS_ERROR_STORAGE_BUSY';
-        const isLocalStorageBusy =
-          (err as any).name === storageBusyErr ||
-          (err as any).code === storageBusyErr ||
-          (err as any).code === 0x80630001;
-
-        if (isLocalStorageBusy && attempt < maxAttempts) {
-          // Try clearing the same entry again with some extra delay
-          this.removeStorageEntry(store, entryIdx, backoff + 40, attempt + 1);
-        } else {
-          this.logger?.error(RETRY_QUEUE_ENTRY_REMOVE_ERROR(RETRY_QUEUE, entry, attempt), err);
-        }
-
-        // clear the next entry after we've exhausted our attempts
-        if (attempt === maxAttempts && entryIdx + 1 < queueEntryKeys.length) {
-          this.removeStorageEntry(store, entryIdx + 1, backoff);
-        }
+      if (isLocalStorageBusy && attempt < 2) {
+        // Try clearing the same entry again with some delay
+        (globalThis as typeof window).setTimeout(
+          () => this.removeStorageEntry(store, entry, attempt + 1),
+          40,
+        );
+      } else {
+        this.logger?.error(RETRY_QUEUE_ENTRY_REMOVE_ERROR(RETRY_QUEUE, entry, attempt), err);
       }
-    }, backoff);
+    }
+  }
+
+  /**
+   * Returns the store of another queue with the same name
+   */
+  private getOtherStore(id: string): IStore {
+    return this.storeManager.setStore({
+      id,
+      name: this.name,
+      validKeys: QueueStatuses,
+      type: LOCAL_STORAGE,
+      // This store stands in for another queue's entries. If its storage is
+      // full it must keep them where they are: moving them to memory drops
+      // the durable copy, and an abandoned handshake then loses them for good.
+      noSwapOnQuota: true,
+      errorHandler: this.storeManager.errorHandler,
+      logger: this.storeManager.logger,
+    });
   }
 
   checkReclaim() {
@@ -1058,20 +1185,7 @@ class RetryQueue implements IQueue<QueueItemData> {
           keyParts[1] !== this.id &&
           keyParts[2] === QueueStatuses.ACK
         ) {
-          res.push(
-            this.storeManager.setStore({
-              id: keyParts[1] as string,
-              name,
-              validKeys: QueueStatuses,
-              type: LOCAL_STORAGE,
-              // This store stands in for another queue's entries. If its storage is
-              // full it must keep them where they are: moving them to memory drops
-              // the durable copy, and an abandoned handshake then loses them for good.
-              noSwapOnQuota: true,
-              errorHandler: this.storeManager.errorHandler,
-              logger: this.storeManager.logger,
-            }),
-          );
+          res.push(this.getOtherStore(keyParts[1] as string));
         }
       });
 
