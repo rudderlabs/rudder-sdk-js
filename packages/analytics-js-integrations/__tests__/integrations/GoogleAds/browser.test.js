@@ -545,3 +545,81 @@ describe('Scenario to test both configs together, old config should be given fir
     });
   });
 });
+
+describe('Scenario to test multiple conversion labels mapped to the same event', () => {
+  const conversions = [
+    { conversionLabel: 'label1', name: orderCompleted },
+    { conversionLabel: 'label2', name: orderCompleted },
+    { conversionLabel: 'label3', name: orderCompleted },
+  ];
+  const expectedSendTo = conversions.map(
+    ({ conversionLabel }) => `${mockConversionId}/${conversionLabel}`,
+  );
+  let googleAds;
+  beforeEach(() => {
+    googleAds = new GoogleAds(
+      {
+        ...googleAdsConfigs[3],
+        enableConversionLabel: true,
+        clickEventConversions: conversions,
+        pageLoadConversions: conversions,
+      },
+      {},
+      destinationInfo,
+    );
+    googleAds.init();
+    window.gtag = jest.fn();
+  });
+
+  test('track call sends one conversion with the full payload per label', () => {
+    googleAds.track(trackCallPayload);
+
+    const { calls } = window.gtag.mock;
+    expect(calls.map(([, eventName]) => eventName)).toEqual(Array(3).fill('conversion'));
+    expect(calls.map(([, , params]) => params.send_to)).toEqual(expectedSendTo);
+    calls.forEach(([, , params]) => {
+      expect(params).toEqual({ ...calls[0][2], send_to: params.send_to });
+      expect(params).toMatchObject({ transaction_id, value: 35, currency: 'IND' });
+      expect(params.items).toHaveLength(1);
+    });
+  });
+
+  test.each([
+    ['overrides the labels', 'AW-1/custom', ['AW-1/custom']],
+    ['is an array dropped from the payload', ['AW-1/a', 'AW-1/b'], expectedSendTo],
+    ['is blank', ' ', expectedSendTo],
+  ])('track call when the send_to property %s', (_, sendTo, expected) => {
+    const { message } = trackCallPayload;
+    googleAds.track({
+      message: { ...message, properties: { ...message.properties, send_to: sendTo } },
+    });
+
+    expect(window.gtag.mock.calls.map(([, , params]) => params.send_to)).toEqual(expected);
+  });
+
+  test.each([
+    ['overrides the labels', 'AW-1/custom', ['AW-1/custom']],
+    ['is an array', ['AW-1/a', 'AW-1/b'], expectedSendTo],
+    ['is blank', ' ', expectedSendTo],
+    ['is not set', undefined, expectedSendTo],
+  ])(
+    'track call without the required order_id when the send_to property %s',
+    (_, sendTo, expected) => {
+      const { message } = trackCallPayload;
+      const { order_id, ...properties } = message.properties;
+      googleAds.track({
+        message: { ...message, properties: { ...properties, send_to: sendTo } },
+      });
+
+      expect(window.gtag.mock.calls.map(([, , params]) => params.send_to)).toEqual(expected);
+    },
+  );
+
+  test('page call sends one conversion per label', () => {
+    googleAds.page({ message: { name: orderCompleted } });
+
+    expect(window.gtag.mock.calls).toEqual(
+      expectedSendTo.map(sendTo => ['event', 'conversion', { send_to: sendTo }]),
+    );
+  });
+});

@@ -18,7 +18,7 @@ import {
 } from './utils';
 import { loadNativeSdk } from './nativeSdkLoader';
 
-import { prepareParamsAndEventName } from '../GA4/utils';
+import { prepareParamsAndEventName, removeInvalidParams } from '../GA4/utils';
 import { getValueOrDefault, isValidURL, removeTrailingSlashes } from '../../utils/utils';
 
 const logger = new Logger(DISPLAY_NAME);
@@ -139,7 +139,7 @@ class GoogleAds {
       this.defaultPageConversion,
     );
     if (
-      conversionData.conversionLabel &&
+      conversionData.length > 0 &&
       shouldSendConversionEvent(
         event,
         this.trackConversions,
@@ -148,26 +148,39 @@ class GoogleAds {
         this.dynamicRemarketing,
       )
     ) {
-      const { conversionLabel } = conversionData;
-      const { eventName } = conversionData;
-      const sendToValue = `${this.conversionId}/${conversionLabel}`;
+      const sentTo = [];
+      conversionData.forEach(({ conversionLabel, eventName }) => {
+        const sendToValue = `${this.conversionId}/${conversionLabel}`;
 
-      let properties = {
-        value: rudderElement.message?.properties?.revenue,
-        currency: rudderElement.message?.properties?.currency,
-        transaction_id: rudderElement.message?.properties?.order_id,
-        send_to: sendToValue,
-      };
-      if (this.v2) {
-        const updatedEventName = eventName.trim().replace(/\s+/g, '_');
-        const ecomPayload = prepareParamsAndEventName(rudderElement.message, updatedEventName);
-        properties = { ...properties, ...ecomPayload?.params };
-      }
-      properties = removeUndefinedAndNullValues(properties);
-      properties = newCustomerAcquisitionReporting(properties);
+        let properties = {
+          value: rudderElement.message?.properties?.revenue,
+          currency: rudderElement.message?.properties?.currency,
+          transaction_id: rudderElement.message?.properties?.order_id,
+          send_to: sendToValue,
+        };
+        if (this.v2) {
+          const updatedEventName = eventName.trim().replace(/\s+/g, '_');
+          const ecomPayload = prepareParamsAndEventName(rudderElement.message, updatedEventName);
+          // a missing required ecommerce param drops all params, but send_to must still override
+          const params =
+            ecomPayload?.params ??
+            removeUndefinedAndNullValues(
+              removeInvalidParams({ send_to: rudderElement.message?.properties?.send_to }),
+            );
+          properties = { ...properties, ...params };
+        }
+        properties = removeUndefinedAndNullValues(properties);
+        properties = newCustomerAcquisitionReporting(properties);
 
-      const eventLabel = this.enableConversionLabel ? 'conversion' : eventName;
-      window.gtag('event', eventLabel, properties);
+        // send_to from the event properties can override every label with the same target
+        if (sentTo.includes(properties.send_to)) {
+          return;
+        }
+        sentTo.push(properties.send_to);
+
+        const eventLabel = this.enableConversionLabel ? 'conversion' : eventName;
+        window.gtag('event', eventLabel, properties);
+      });
     }
 
     if (
@@ -222,7 +235,7 @@ class GoogleAds {
       this.defaultPageConversion,
     );
     if (
-      conversionData.conversionLabel &&
+      conversionData.length > 0 &&
       shouldSendConversionEvent(
         name,
         this.trackConversions,
@@ -231,12 +244,11 @@ class GoogleAds {
         this.dynamicRemarketing,
       )
     ) {
-      const { conversionLabel } = conversionData;
-      const { eventName } = conversionData;
-
-      const eventLabel = this.enableConversionLabel ? 'conversion' : eventName;
-      window.gtag('event', eventLabel, {
-        send_to: `${this.conversionId}/${conversionLabel}`,
+      conversionData.forEach(({ conversionLabel, eventName }) => {
+        const eventLabel = this.enableConversionLabel ? 'conversion' : eventName;
+        window.gtag('event', eventLabel, {
+          send_to: `${this.conversionId}/${conversionLabel}`,
+        });
       });
     }
 
