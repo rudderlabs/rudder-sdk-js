@@ -6,11 +6,14 @@ import type { IPluginsManager } from '@rudderstack/analytics-js-common/types/Plu
 import type { IErrorHandler } from '@rudderstack/analytics-js-common/types/ErrorHandler';
 import type { ILogger } from '@rudderstack/analytics-js-common/types/Logger';
 import type { RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
+import type { ConsentManagement } from '@rudderstack/analytics-js-common/types/Consent';
 import type { ApiCallback } from '@rudderstack/analytics-js-common/types/EventApi';
 import { isHybridModeDestination } from '@rudderstack/analytics-js-common/utilities/destinations';
 import { API_SUFFIX } from '@rudderstack/analytics-js-common/constants/loggerContexts';
 import type { Destination } from '@rudderstack/analytics-js-common/types/Destination';
+import { QueueStatuses } from '@rudderstack/analytics-js-common/constants/QueueStatuses';
 import { state } from '../../state';
+import { getConsentManagementContext } from '../eventManager/utilities';
 import type { IEventRepository } from './types';
 import {
   DATA_PLANE_QUEUE_EXT_POINT_PREFIX,
@@ -33,6 +36,7 @@ class EventRepository implements IEventRepository {
   dataplaneEventsQueue: any;
   destinationsEventsQueue: any;
   dmtEventsQueue: any;
+  bufferEventsBeforeConsent = false;
 
   /**
    *
@@ -97,6 +101,8 @@ class EventRepository implements IEventRepository {
     });
 
     const bufferEventsBeforeConsent = shouldBufferEventsForPreConsent(state);
+    // Kept for resume(), by when the consent API has already turned pre-consent off
+    this.bufferEventsBeforeConsent = bufferEventsBeforeConsent;
 
     // Start the queue processing only when the destinations are ready or hybrid mode destinations exist
     // However, events will be enqueued for now.
@@ -137,10 +143,41 @@ class EventRepository implements IEventRepository {
       if (state.consents.postConsent.value.discardPreConsentEvents) {
         this.dataplaneEventsQueue?.clear();
         this.destinationsEventsQueue?.clear();
+      } else if (this.bufferEventsBeforeConsent) {
+        this.stampConsentOnBufferedEvents();
       }
 
       this.dataplaneEventsQueue?.start();
     }
+  }
+
+  /**
+   * Replaces the empty consent data of events buffered before consent with the consent just given,
+   * so that cloud mode destinations are filtered on it like for events tracked after consent
+   */
+  stampConsentOnBufferedEvents() {
+    const consentManagement = getConsentManagementContext();
+
+    [QueueStatuses.QUEUE, QueueStatuses.BATCH_QUEUE].forEach(entryName => {
+      const queueItems = this.dataplaneEventsQueue?.getStorageEntry(entryName);
+      if (!Array.isArray(queueItems)) {
+        return;
+      }
+
+      queueItems.forEach(queueItem => {
+        // A batch item holds the data of several events
+        const itemsData = Array.isArray(queueItem.item) ? queueItem.item : [queueItem.item];
+        itemsData.forEach((itemData: { event: RudderEvent }) => {
+          if (itemData.event.context.consentManagement) {
+            itemData.event.context.consentManagement = clone(
+              consentManagement,
+            ) as ConsentManagement;
+          }
+        });
+      });
+
+      this.dataplaneEventsQueue.setStorageEntry(entryName, queueItems);
+    });
   }
 
   /**

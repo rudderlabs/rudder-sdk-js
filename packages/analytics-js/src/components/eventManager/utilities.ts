@@ -225,6 +225,17 @@ const getEventIntegrationsConfig = (integrationsConfig?: IntegrationOpts) => {
 };
 
 /**
+ * Returns the current consent data in the shape it takes in the event context
+ * @returns Consent management object
+ */
+const getConsentManagementContext = () => ({
+  deniedConsentIds: clone(state.consents.data.value.deniedConsentIds),
+  allowedConsentIds: clone(state.consents.data.value.allowedConsentIds),
+  provider: state.consents.provider.value,
+  resolutionStrategy: state.consents.resolutionStrategy.value,
+});
+
+/**
  * Enrich the base event object with data from state and the API options
  * @param rudderEvent RudderEvent object
  * @param options API options
@@ -247,12 +258,7 @@ const getEnrichedEvent = (
       sessionStart: state.session.sessionInfo.value.sessionStart || undefined,
       // Add 'consentManagement' only if consent management is enabled
       ...(state.consents.enabled.value && {
-        consentManagement: {
-          deniedConsentIds: clone(state.consents.data.value.deniedConsentIds),
-          allowedConsentIds: clone(state.consents.data.value.allowedConsentIds),
-          provider: state.consents.provider.value,
-          resolutionStrategy: state.consents.resolutionStrategy.value,
-        },
+        consentManagement: getConsentManagementContext(),
       }),
       'ua-ch': state.context['ua-ch'].value,
       app: state.context.app.value,
@@ -341,6 +347,7 @@ const getEnrichedEvent = (
 export {
   getUpdatedPageProperties,
   getEnrichedEvent,
+  getConsentManagementContext,
   checkForReservedElements,
   checkForReservedElementsInObject,
   updateTopLevelEventElements,
