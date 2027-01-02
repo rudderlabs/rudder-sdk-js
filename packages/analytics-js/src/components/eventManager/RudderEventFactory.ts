@@ -4,6 +4,8 @@ import type { ApiObject } from '@rudderstack/analytics-js-common/types/ApiObject
 import type { APIEvent, ApiOptions } from '@rudderstack/analytics-js-common/types/EventApi';
 import type { RudderContext, RudderEvent } from '@rudderstack/analytics-js-common/types/Event';
 import type { CustomContext } from '@rudderstack/analytics-js-common/types/CustomContext';
+import { isUndefined } from '@rudderstack/analytics-js-common/utilities/checks';
+import { generateAnonymousId } from '../userSessionManager/utils';
 import { getEnrichedEvent, getUpdatedPageProperties } from './utilities';
 
 class RudderEventFactory {
@@ -165,6 +167,12 @@ class RudderEventFactory {
       default:
         eventObj = this.generateGroupEvent(groupId, traits, options, customContext);
         break;
+    }
+
+    // The server keeps the order of events per anonymous ID. So, a new one per event would break
+    // the order of an identified user. The server also treats a whitespace-only user ID as missing.
+    if (isUndefined(eventObj.anonymousId) && !String(eventObj.userId ?? '').trim()) {
+      eventObj.anonymousId = generateAnonymousId();
     }
     return eventObj;
   }

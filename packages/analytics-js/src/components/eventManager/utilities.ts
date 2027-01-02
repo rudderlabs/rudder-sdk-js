@@ -28,7 +28,7 @@ import { CHANNEL, RESERVED_ELEMENTS, TOP_LEVEL_ELEMENTS } from './constants';
 import { containsPrototypePollutionKey, filterReservedCustomContextKeys } from '../customContext';
 import { getDefaultPageProperties } from '../utilities/page';
 import { extractUTMParameters } from '../utilities/url';
-import { generateAnonymousId, isStorageTypeValidForStoringData } from '../userSessionManager/utils';
+import { isStorageTypeValidForStoringData } from '../userSessionManager/utils';
 
 /**
  * To get the page properties for context object
@@ -280,12 +280,10 @@ const getEnrichedEvent = (
     userId: rudderEvent.userId || state.session.userId.value,
   } as Partial<RudderEvent>;
 
+  // Without storage, RudderEventFactory adds one only if the event has no user ID
   if (
-    !isStorageTypeValidForStoringData(state.storage.entries.value.anonymousId?.type as StorageType)
+    isStorageTypeValidForStoringData(state.storage.entries.value.anonymousId?.type as StorageType)
   ) {
-    // Generate new anonymous id for each request
-    commonEventData.anonymousId = generateAnonymousId();
-  } else {
     // Type casting to string as the user session manager will take care of initializing the value
     commonEventData.anonymousId = state.session.anonymousId.value as string;
   }
